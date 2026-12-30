@@ -21,6 +21,7 @@ import {
   EmailBodyEditorActions,
   TOKEN_PILL_CLASS,
   TOKEN_REMOVE_BTN_CLASS,
+  buildEmailReadyHtml,
   tokenizedTextToEditorHtml,
 } from "@/components/ui/EmailBodyEditor";
 import { ActionButton } from "@/components/ui/ActionButton";
@@ -36,6 +37,7 @@ export type BulkNoticeCaseKey =
 export interface BulkNoticeTemplate {
   subject: string;
   body: string;
+  bodyHtml: string;
 }
 
 export interface BulkNoticeDispatchItem {
@@ -44,6 +46,7 @@ export interface BulkNoticeDispatchItem {
   docType: string;
   subject: string;
   body: string;
+  bodyHtml?: string;
 }
 
 export interface BulkNoticeModalProps {
@@ -107,22 +110,31 @@ function classifyVendorCase(vendor: Vendor): BulkNoticeCaseKey {
 }
 
 function buildDefaultTemplates(): Record<BulkNoticeCaseKey, BulkNoticeTemplate> {
+  const expiredBody = `Hi {{Vendor Name}} Accounts Receivable,\n\nDuring routine inbound compliance auditing for {{Company Name}}, we identified that your {{Document Type}} ({{Coverage}}, expired {{Expiry Date}}) has lapsed and requires an immediate renewal to release outstanding invoice payments.\n\nPlease upload your renewed certificate or reply directly with the PDF attached to clear the automatic payment hold.\n\n{{Sign-off}}`;
+  const actionBody = `Hi {{Vendor Name}} Accounts Receivable,\n\nDuring routine inbound compliance auditing for {{Company Name}}, we identified that your {{Document Type}} is incomplete or missing required tax certification details.\n\nPlease upload a signed and completed {{Document Type}} or reply directly with the PDF attached to keep your vendor account in good standing.\n\n{{Sign-off}}`;
+  const expiringBody = `Hi {{Vendor Name}} Accounts Receivable,\n\nThis is an advance reminder from {{Company Name}} that your {{Document Type}} ({{Coverage}}) is scheduled to expire on {{Expiry Date}}.\n\nPlease send your renewed policy certificate ahead of the expiration date to avoid any interruption to scheduled invoice disbursements.\n\n{{Sign-off}}`;
+  const otherBody = `Hi {{Vendor Name}} Accounts Receivable,\n\nDuring routine compliance review for {{Company Name}}, we are requesting an updated copy of your {{Document Type}} for our annual audit records.\n\nPlease reply directly with the latest PDF attached.\n\n{{Sign-off}}`;
+
   return {
     EXPIRED: {
       subject: "[URGENT] Expired {{Document Type}} — {{Vendor Name}} (AP Hold Active)",
-      body: `Hi {{Vendor Name}} Accounts Receivable,\n\nDuring routine inbound compliance auditing for {{Company Name}}, we identified that your {{Document Type}} ({{Coverage}}, expired {{Expiry Date}}) has lapsed and requires an immediate renewal to release outstanding invoice payments.\n\nPlease upload your renewed certificate or reply directly with the PDF attached to clear the automatic payment hold.\n\n{{Sign-off}}`,
+      body: expiredBody,
+      bodyHtml: tokenizedTextToEditorHtml(expiredBody, TOKEN_LABEL_MAP),
     },
     ACTION_REQUIRED: {
       subject: "[ACTION REQUIRED] {{Document Type}} Needed — {{Vendor Name}}",
-      body: `Hi {{Vendor Name}} Accounts Receivable,\n\nDuring routine inbound compliance auditing for {{Company Name}}, we identified that your {{Document Type}} is incomplete or missing required tax certification details.\n\nPlease upload a signed and completed {{Document Type}} or reply directly with the PDF attached to keep your vendor account in good standing.\n\n{{Sign-off}}`,
+      body: actionBody,
+      bodyHtml: tokenizedTextToEditorHtml(actionBody, TOKEN_LABEL_MAP),
     },
     EXPIRING_SOON: {
       subject: "Upcoming Renewal Notice: {{Document Type}} Expiring {{Expiry Date}} — {{Vendor Name}}",
-      body: `Hi {{Vendor Name}} Accounts Receivable,\n\nThis is an advance reminder from {{Company Name}} that your {{Document Type}} ({{Coverage}}) is scheduled to expire on {{Expiry Date}}.\n\nPlease send your renewed policy certificate ahead of the expiration date to avoid any interruption to scheduled invoice disbursements.\n\n{{Sign-off}}`,
+      body: expiringBody,
+      bodyHtml: tokenizedTextToEditorHtml(expiringBody, TOKEN_LABEL_MAP),
     },
     OTHER: {
       subject: "Compliance Documentation Update — {{Vendor Name}}",
-      body: `Hi {{Vendor Name}} Accounts Receivable,\n\nDuring routine compliance review for {{Company Name}}, we are requesting an updated copy of your {{Document Type}} for our annual audit records.\n\nPlease reply directly with the latest PDF attached.\n\n{{Sign-off}}`,
+      body: otherBody,
+      bodyHtml: tokenizedTextToEditorHtml(otherBody, TOKEN_LABEL_MAP),
     },
   };
 }
@@ -198,6 +210,172 @@ const TOKEN_LABEL_MAP: Record<string, string> = {
   "{{Company Name}}": "Company Name",
   "{{Sign-off}}": "Sign-off",
 };
+
+const PREVIEW_TOKEN_BADGE_CLASS =
+  "inline-block px-1.5 py-0.5 mx-0.5 rounded-md bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25 font-mono text-[11px] font-semibold leading-tight";
+
+function renderRichPreviewHtml(
+  rawHtml: string,
+  fallbackText: string,
+  values: Record<string, string>
+): React.ReactNode {
+  if (typeof DOMParser === "undefined" || !rawHtml) {
+    return (
+      <div className="whitespace-pre-wrap">
+        {renderHighlightedPreview(fallbackText, values)}
+      </div>
+    );
+  }
+
+  const doc = new DOMParser().parseFromString(`<div>${rawHtml}</div>`, "text/html");
+  const root = doc.body.firstElementChild;
+  if (!root) {
+    return (
+      <div className="whitespace-pre-wrap">
+        {renderHighlightedPreview(fallbackText, values)}
+      </div>
+    );
+  }
+
+  const convertNode = (node: Node, key: string): React.ReactNode => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.textContent || "";
+      if (!text) return null;
+      return (
+        <React.Fragment key={key}>
+          {renderHighlightedPreview(text, values)}
+        </React.Fragment>
+      );
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) return null;
+
+    const el = node as HTMLElement;
+    const tag = el.tagName.toUpperCase();
+
+    if (
+      tag === "SCRIPT" ||
+      tag === "STYLE" ||
+      tag === "IFRAME" ||
+      tag === "OBJECT" ||
+      tag === "EMBED" ||
+      tag === "META" ||
+      tag === "LINK" ||
+      tag === "SVG"
+    ) {
+      return null;
+    }
+
+    if (el.getAttribute("data-token-remove") === "true") {
+      return null;
+    }
+
+    const token = el.getAttribute("data-token");
+    if (token && token in values) {
+      return (
+        <span
+          key={key}
+          title={`Dynamic field: ${token}`}
+          className={PREVIEW_TOKEN_BADGE_CLASS}
+        >
+          {values[token]}
+        </span>
+      );
+    }
+
+    if (tag === "BR") return <br key={key} />;
+
+    const children = Array.from(el.childNodes).map((child, idx) =>
+      convertNode(child, `${key}-${idx}`)
+    );
+
+    switch (tag) {
+      case "B":
+      case "STRONG":
+        return <strong key={key} className="font-semibold text-slate-900 dark:text-zinc-50">{children}</strong>;
+      case "I":
+      case "EM":
+        return <em key={key} className="italic">{children}</em>;
+      case "S":
+      case "DEL":
+      case "STRIKE":
+        return <del key={key} className="line-through">{children}</del>;
+      case "U":
+        return <u key={key} className="underline">{children}</u>;
+      case "CODE":
+      case "PRE":
+        return (
+          <code
+            key={key}
+            className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-200/85 dark:bg-zinc-800 text-slate-800 dark:text-zinc-100"
+          >
+            {children}
+          </code>
+        );
+      case "UL":
+        return <ul key={key} className="list-disc pl-5 my-1">{children}</ul>;
+      case "OL":
+        return <ol key={key} className="list-decimal pl-5 my-1">{children}</ol>;
+      case "LI":
+        return <li key={key}>{children}</li>;
+      case "BLOCKQUOTE":
+        return (
+          <blockquote
+            key={key}
+            className="not-italic border-l-2 border-slate-400 dark:border-zinc-500 pl-3 my-1.5 text-slate-700 dark:text-zinc-300"
+          >
+            {children}
+          </blockquote>
+        );
+      case "A": {
+        const href = (el.getAttribute("href") || "").trim();
+        if (/^(https?:|mailto:)/i.test(href)) {
+          return (
+            <a
+              key={key}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline decoration-slate-400 hover:decoration-slate-700 dark:decoration-zinc-500 dark:hover:decoration-zinc-200"
+            >
+              {children}
+            </a>
+          );
+        }
+        return <React.Fragment key={key}>{children}</React.Fragment>;
+      }
+      case "DIV":
+      case "P":
+        return <div key={key} className="min-h-[1em]">{children}</div>;
+      default:
+        return <React.Fragment key={key}>{children}</React.Fragment>;
+    }
+  };
+
+  return Array.from(root.childNodes).map((child, idx) =>
+    convertNode(child, `n-${idx}`)
+  );
+}
+
+function interpolateTemplateHtml(
+  rawHtml: string,
+  values: Record<string, string>
+): string {
+  if (typeof DOMParser === "undefined" || !rawHtml) {
+    return interpolateTemplate(rawHtml, values);
+  }
+  const doc = new DOMParser().parseFromString(`<div>${rawHtml}</div>`, "text/html");
+  const root = doc.body.firstElementChild as HTMLElement | null;
+  if (!root) return interpolateTemplate(rawHtml, values);
+
+  root.querySelectorAll("[data-token]").forEach((el) => {
+    const token = el.getAttribute("data-token") || "";
+    const replacement = token in values ? values[token] : token;
+    el.replaceWith(doc.createTextNode(replacement));
+  });
+
+  return buildEmailReadyHtml(interpolateTemplate(root.innerHTML, values));
+}
 
 interface TokenizedEditorHandle {
   insertToken: (token: string) => void;
@@ -486,7 +664,8 @@ export function BulkNoticeModal({
   const currentTemplate = templates[currentCase];
   const isCurrentCaseModified =
     currentTemplate.subject !== defaultTemplates[currentCase].subject ||
-    currentTemplate.body !== defaultTemplates[currentCase].body;
+    currentTemplate.body !== defaultTemplates[currentCase].body ||
+    currentTemplate.bodyHtml !== defaultTemplates[currentCase].bodyHtml;
 
   const sampleValues = useMemo(() => {
     if (!sampleVendor) return {};
@@ -512,6 +691,7 @@ export function BulkNoticeModal({
 
   const bodyInitialHtml = useMemo(
     () =>
+      templates[currentCase]?.bodyHtml ||
       tokenizedTextToEditorHtml(
         templates[currentCase]?.body ?? defaultTemplates[currentCase].body,
         TOKEN_LABEL_MAP
@@ -532,6 +712,7 @@ export function BulkNoticeModal({
         docType: vals["{{Document Type}}"],
         subject: interpolateTemplate(tpl.subject, vals),
         body: interpolateTemplate(tpl.body, vals),
+        bodyHtml: interpolateTemplateHtml(tpl.bodyHtml, vals),
       };
     });
     await new Promise((r) => window.setTimeout(r, 360));
@@ -586,7 +767,8 @@ export function BulkNoticeModal({
                   const isActive = currentCase === caseKey;
                   const isEdited =
                     templates[caseKey].subject !== defaultTemplates[caseKey].subject ||
-                    templates[caseKey].body !== defaultTemplates[caseKey].body;
+                    templates[caseKey].body !== defaultTemplates[caseKey].body ||
+                    templates[caseKey].bodyHtml !== defaultTemplates[caseKey].bodyHtml;
 
                   return (
                     <button
@@ -730,8 +912,12 @@ export function BulkNoticeModal({
                     {renderHighlightedPreview(currentTemplate.subject, sampleValues)}
                   </div>
 
-                  <div className="text-xs sm:text-[13px] text-slate-700 dark:text-zinc-300 whitespace-pre-wrap leading-relaxed pt-1">
-                    {renderHighlightedPreview(currentTemplate.body, sampleValues)}
+                  <div className="text-xs sm:text-[13px] text-slate-700 dark:text-zinc-300 leading-relaxed pt-1 break-words">
+                    {renderRichPreviewHtml(
+                      currentTemplate.bodyHtml,
+                      currentTemplate.body,
+                      sampleValues
+                    )}
                   </div>
                 </div>
               ) : (
@@ -788,12 +974,13 @@ export function BulkNoticeModal({
                         resetKey={`${currentCase}-${editorResetNonce}-${viewMode}`}
                         editorActionsRef={bodyEditorActionsRef}
                         onFocusField={() => setActiveField("body")}
-                        onChange={(plainText) =>
+                        onChange={(plainText, html) =>
                           setTemplates((prev) => ({
                             ...prev,
                             [currentCase]: {
                               ...prev[currentCase],
                               body: plainText,
+                              bodyHtml: html,
                             },
                           }))
                         }
@@ -850,8 +1037,12 @@ export function BulkNoticeModal({
                       {renderHighlightedPreview(currentTemplate.subject, sampleValues)}
                     </div>
 
-                    <div className="text-xs text-slate-700 dark:text-zinc-300 whitespace-pre-wrap leading-relaxed flex-1">
-                      {renderHighlightedPreview(currentTemplate.body, sampleValues)}
+                    <div className="text-xs text-slate-700 dark:text-zinc-300 leading-relaxed flex-1 break-words">
+                      {renderRichPreviewHtml(
+                        currentTemplate.bodyHtml,
+                        currentTemplate.body,
+                        sampleValues
+                      )}
                     </div>
                   </div>
                 </div>
