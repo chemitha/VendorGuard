@@ -735,7 +735,7 @@ export function AutomatedReportWorkspace({
       onTouchCancel={handleReportTouchCancel}
       className="min-h-screen bg-[#F8FAFC] dark:bg-[#111216] text-slate-900 dark:text-zinc-100 flex flex-col transition-colors"
     >
-      {/* Contextual Top Navigation Bar (aligned with VendorGuard Dashboard Header) */}
+      {/* Contextual Top Navigation Bar (aligned with Taldra Dashboard Header) */}
       <header className="sticky top-0 z-40 h-14 sm:h-16 border-b border-slate-200/80 dark:border-zinc-800/80 bg-white dark:bg-[#111216] sm:bg-white/90 sm:dark:bg-[#111216]/90 backdrop-blur-md transition-colors">
         <div className="max-w-7xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Back Pill + Brand Title */}
@@ -752,9 +752,26 @@ export function AutomatedReportWorkspace({
                 </Link>
               </PluginTooltip>
             )}
-            <div className="hidden sm:flex w-9 h-9 rounded-full bg-slate-900 text-white dark:bg-white dark:text-black items-center justify-center shrink-0 shadow-sm transition-colors">
-              <FileBarChart2 className="w-4 h-4" />
-            </div>
+            {brand?.logoLightSrc && brand?.logoDarkSrc ? (
+              <div className="hidden sm:flex items-center shrink-0">
+                <img
+                  src={brand.logoLightSrc}
+                  alt={brand.organizationName || "Logo"}
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 object-contain shrink-0 dark:hidden select-none"
+                />
+                <img
+                  src={brand.logoDarkSrc}
+                  alt={brand.organizationName || "Logo"}
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 object-contain shrink-0 hidden dark:block select-none"
+                />
+              </div>
+            ) : (
+              <div className="hidden sm:flex w-9 h-9 rounded-full bg-slate-900 text-white dark:bg-white dark:text-black items-center justify-center shrink-0 shadow-sm transition-colors">
+                <FileBarChart2 className="w-4 h-4" />
+              </div>
+            )}
             <div className="min-w-0">
               <h1 className="font-semibold text-sm text-slate-900 dark:text-zinc-100 tracking-tight leading-none truncate">
                 <span className="sm:hidden">Reports</span>

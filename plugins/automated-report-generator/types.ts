@@ -63,6 +63,8 @@ export interface ReportBrandConfig {
   reportSystemName?: string;
   contactEmail?: string;
   portalUrl?: string;
+  logoLightSrc?: string;
+  logoDarkSrc?: string;
 }
 
 export interface ReportDataAdapter<TRow extends Record<string, unknown> = Record<string, unknown>> {

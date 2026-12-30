@@ -77,7 +77,7 @@ function getNotificationTimestamp(): string {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
-const RECENT_SEARCHES_STORAGE_KEY = "vendorguard_recent_searches_v1";
+const RECENT_SEARCHES_STORAGE_KEY = "taldra_recent_searches_v1";
 const emptySubscribe = () => () => {};
 
 function readStoredRecentSearches(): RecentSearchItem[] {
@@ -119,7 +119,7 @@ export default function VendorCompliancePortal() {
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     if (typeof window !== "undefined") {
       try {
-        const stored = window.localStorage.getItem("vendorguard_theme");
+        const stored = window.localStorage.getItem("taldra_theme");
         if (stored === "dark") return true;
         if (stored === "light") return false;
       } catch {}
@@ -227,7 +227,7 @@ export default function VendorCompliancePortal() {
     }
     if (typeof window !== "undefined") {
       try {
-        window.localStorage.setItem("vendorguard_theme", dark ? "dark" : "light");
+        window.localStorage.setItem("taldra_theme", dark ? "dark" : "light");
       } catch {}
     }
   }, []);
@@ -1041,7 +1041,7 @@ export default function VendorCompliancePortal() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `vendorguard_ledger_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `taldra_ledger_${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
     notify("CSV Export Complete", `Exported ${filteredVendors.length} records`, "success");
@@ -1086,23 +1086,32 @@ export default function VendorCompliancePortal() {
       {/* 1. TOP NAVIGATION (Obsidian / Slate Glass & Crisp Capsule Pills) */}
       <header className="sticky top-0 z-40 border-b border-slate-200/80 dark:border-zinc-800/80 bg-white dark:bg-[#111216] sm:bg-white/90 sm:dark:bg-[#111216]/90 backdrop-blur-md transition-colors">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Brand zone: circular monogram avatar + personalized client header */}
+          {/* Brand zone: theme-aware Taldra logo mark + client header */}
           <div className="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-0 overflow-hidden">
-            <div className="w-9 h-9 rounded-full bg-slate-900 text-white dark:bg-white dark:text-black flex items-center justify-center font-mono font-bold text-sm shadow-sm transition-colors shrink-0">
-              VG
-            </div>
+            <img
+              src="/taldra-logo-light.png"
+              alt="Taldra"
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 dark:hidden select-none"
+            />
+            <img
+              src="/taldra-logo-dark.png"
+              alt="Taldra"
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 hidden dark:block select-none"
+            />
             <div className="sm:hidden min-w-0">
               <h1 className="font-semibold text-xs text-slate-900 dark:text-zinc-100 tracking-tight leading-none truncate">
                 {appSettings.companyName || "Acme Logistics Inc."}
               </h1>
               <p className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 mt-0.5 truncate">
-                VendorGuard AP
+                Taldra
               </p>
             </div>
             <div className="hidden sm:block min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <h1 className="font-semibold text-sm sm:text-base text-slate-900 dark:text-zinc-100 tracking-tight leading-none transition-colors shrink-0">
-                  VendorGuard AP
+                  Taldra
                 </h1>
                 <span
                   className="text-slate-300 dark:text-zinc-700 font-light select-none"
@@ -1731,7 +1740,7 @@ export default function VendorCompliancePortal() {
                 {appSettings.companyName || "Acme Logistics Inc."}
               </p>
               <p className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">
-                VendorGuard AP Navigation
+                Taldra Navigation
               </p>
             </div>
           </div>

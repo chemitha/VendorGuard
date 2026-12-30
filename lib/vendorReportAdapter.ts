@@ -21,6 +21,8 @@ export const HOST_REPORT_BRAND: ReportBrandConfig = {
   organizationName: "Acme Logistics Inc.",
   reportSystemName: "Automated Report Generator",
   contactEmail: "compliance-ops@acmelogistics.com",
+  logoLightSrc: "/taldra-logo-light.png",
+  logoDarkSrc: "/taldra-logo-dark.png",
 };
 
 function mapVendorToReportRow(v: Vendor): VendorReportRow {
@@ -39,8 +41,8 @@ function mapVendorToReportRow(v: Vendor): VendorReportRow {
 }
 
 /**
- * Thin host-side adapter bridging VendorGuard's ledger into the standalone report generator plugin.
- * Notice the plugin itself never imports from VendorGuard — only this single bridge file does.
+ * Thin host-side adapter bridging Taldra's ledger into the standalone report generator plugin.
+ * Notice the plugin itself never imports from Taldra — only this single bridge file does.
  */
 export function createVendorComplianceAdapter(
   sourceVendors: Vendor[] = INITIAL_VENDORS

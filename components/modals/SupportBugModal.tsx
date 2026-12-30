@@ -40,7 +40,7 @@ const CATEGORY_OPTIONS: Array<{
   },
 ];
 
-const LOCAL_HISTORY_KEY = "vendorguard_support_reports";
+const LOCAL_HISTORY_KEY = "taldra_support_reports";
 
 function subscribeViewport(callback: () => void) {
   window.addEventListener("resize", callback);
@@ -113,7 +113,7 @@ export function SupportBugModal({
   const buildDiagnosticSummary = useCallback(() => {
     const trimmed = message.trim();
     return [
-      `VendorGuard AP Support Report`,
+      `Taldra Support Report`,
       `Type: ${activeCategory.label}`,
       `Version: ${appVersion}`,
       `View: ${currentView}`,

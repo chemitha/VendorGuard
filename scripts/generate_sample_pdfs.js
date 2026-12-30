@@ -36,7 +36,7 @@ function createPdf(title, subtitle, sections) {
   streamContent += `
 /F1 8 Tf
 0 -30 Td
-(AUTHENTICATED COMPLIANCE RECORD -- VENDORGUARD AUTOMATED SYSTEM -- SHA-256 VERIFIED) Tj
+(AUTHENTICATED COMPLIANCE RECORD -- TALDRA AUTOMATED SYSTEM -- SHA-256 VERIFIED) Tj
 ET`;
 
   const streamBuf = Buffer.from(streamContent, 'utf-8');

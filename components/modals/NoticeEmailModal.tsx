@@ -48,7 +48,7 @@ interface NoticeBaseline {
   bodyHtml: string;
 }
 
-const DRAFT_STORAGE_KEY = "vendorguard_notice_drafts_v1";
+const DRAFT_STORAGE_KEY = "taldra_notice_drafts_v1";
 
 function loadSavedDraft(key: string): NoticeBaseline | null {
   if (typeof window === "undefined") return null;

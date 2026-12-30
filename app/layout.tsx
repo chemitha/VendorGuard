@@ -13,16 +13,23 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Vendor Compliance Guard',
+  title: 'Taldra',
   description: 'Zero-touch inbound compliance verification and document extraction pipeline with Slack alerts.',
+  icons: {
+    icon: [
+      { url: '/taldra-logo-light.png', media: '(prefers-color-scheme: light)' },
+      { url: '/taldra-logo-dark.png', media: '(prefers-color-scheme: dark)' },
+    ],
+    apple: '/taldra-logo-light.png',
+  },
   openGraph: {
-    title: 'Vendor Compliance Guard',
+    title: 'Taldra',
     description: 'Zero-touch inbound compliance verification and document extraction pipeline with Slack alerts.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Vendor Compliance Guard',
+    title: 'Taldra',
     description: 'Zero-touch inbound compliance verification and document extraction pipeline with Slack alerts.',
   },
 };
@@ -30,7 +37,7 @@ export const metadata: Metadata = {
 const themeInitScript = `
 (function() {
   try {
-    var stored = window.localStorage.getItem('vendorguard_theme');
+    var stored = window.localStorage.getItem('taldra_theme');
     var isDark = stored === 'dark';
     var root = document.documentElement;
     root.classList.toggle('dark', isDark);

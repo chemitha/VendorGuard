@@ -1,5 +1,5 @@
 %PDF-1.4
-%ï¿½ï¿½ï¿½ï¿½
+%âãÏÓ
 1 0 obj
 << /Type /Catalog /Pages 2 0 R >>
 endobj
@@ -10,7 +10,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>
 endobj
 4 0 obj
-<< /Length 1783 >>
+<< /Length 1778 >>
 stream
 BT
 /F1 16 Tf
@@ -84,7 +84,7 @@ BT
 
 /F1 8 Tf
 0 -30 Td
-(AUTHENTICATED COMPLIANCE RECORD -- VENDORGUARD AUTOMATED SYSTEM -- SHA-256 VERIFIED) Tj
+(AUTHENTICATED COMPLIANCE RECORD -- TALDRA AUTOMATED SYSTEM -- SHA-256 VERIFIED) Tj
 ET
 endstream
 endobj
@@ -101,10 +101,10 @@ xref
 0000000064 00000 n 
 0000000121 00000 n 
 0000000257 00000 n 
-0000002092 00000 n 
-0000002167 00000 n 
+0000002087 00000 n 
+0000002162 00000 n 
 trailer
 << /Size 7 /Root 1 0 R >>
 startxref
-2237
+2232
 %%EOF

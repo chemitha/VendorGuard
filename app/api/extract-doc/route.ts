@@ -213,7 +213,7 @@ export async function POST(req: NextRequest) {
           isAccepted: false,
           confidenceScore: 12,
           refusalCategory: "UNRELATED_DOCUMENT",
-          refusalReason: `The uploaded file '${cleanedName}' is an academic test or school examination paper, not an enterprise compliance document. VendorGuard strictly requires an official ACORD 25 Certificate of Liability Insurance or IRS Form W-9.`,
+          refusalReason: `The uploaded file '${cleanedName}' is an academic test or school examination paper, not an enterprise compliance document. Taldra strictly requires an official ACORD 25 Certificate of Liability Insurance or IRS Form W-9.`,
           demandAction: "Demand an official ACORD 25 Certificate of Liability Insurance ($1,000,000 GL minimum) or signed IRS Form W-9 directly from the vendor.",
           fallback: false,
         },
@@ -568,7 +568,7 @@ STEP 4: COMPLIANT DOCUMENTS (confidenceScore >= 85 and isAccepted = true)
 
       if (!refusalReason) {
         if (refusalCategory === "UNRELATED_DOCUMENT") {
-          refusalReason = `Document '${cleanedName}' is an unrelated or non-compliance document. VendorGuard strictly enforces submission of official ACORD 25 Certificates of Insurance or IRS Form W-9.`;
+          refusalReason = `Document '${cleanedName}' is an unrelated or non-compliance document. Taldra strictly enforces submission of official ACORD 25 Certificates of Insurance or IRS Form W-9.`;
         } else if (refusalCategory === "POOR_SCAN_QUALITY") {
           refusalReason = `Scan resolution is too degraded or blurred to accurately extract required compliance liability limits. Confidence: ${rawConfidence}%.`;
         } else if (refusalCategory === "LOW_CONFIDENCE") {

@@ -15,7 +15,7 @@ const emptySubscribe = () => () => {};
 function readCurrentDomTheme(): boolean {
   if (typeof window !== "undefined") {
     try {
-      const stored = window.localStorage.getItem("vendorguard_theme");
+      const stored = window.localStorage.getItem("taldra_theme");
       if (stored === "dark") return true;
       if (stored === "light") return false;
     } catch {}
@@ -57,7 +57,7 @@ export default function AutomatedReportsPage() {
       }
       if (typeof window !== "undefined") {
         try {
-          window.localStorage.setItem("vendorguard_theme", next ? "dark" : "light");
+          window.localStorage.setItem("taldra_theme", next ? "dark" : "light");
         } catch {}
       }
       return next;
