@@ -40,6 +40,7 @@ import {
 import { INITIAL_VENDORS } from "@/lib/mockVendors";
 import { ComplianceTrendChart } from "@/components/ui/ComplianceTrendChart";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { PWAInstallButton } from "@/components/pwa/PWAInstallButton";
 import { KpiMetricsBar } from "@/components/kpi/KpiMetricsBar";
 import { LedgerToolbar } from "@/components/ledger/LedgerToolbar";
 import { VendorTable } from "@/components/ledger/VendorTable";
@@ -1205,6 +1206,9 @@ export default function VendorCompliancePortal() {
               </Link>
             </Tooltip>
 
+            {/* Install App CTA (desktop/tablet; stays available even after prompt dismissal) */}
+            <PWAInstallButton variant="navbar" />
+
             {/* Settings Button (desktop/tablet) */}
             <Tooltip content="System Settings & Rules" shortcut="," side="bottom" className="hidden sm:inline-flex">
               <button
@@ -1805,6 +1809,11 @@ export default function VendorCompliancePortal() {
             <Keyboard className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0" />
             <span className="flex-1 text-left">Keyboard Shortcuts</span>
           </button>
+
+          <PWAInstallButton
+            variant="menu"
+            onBeforeAction={() => setShowMobileMenu(false)}
+          />
 
           <button
             type="button"

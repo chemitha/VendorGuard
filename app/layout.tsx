@@ -1,5 +1,6 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
+import { PWARuntime } from '@/components/pwa/PWARuntime';
 import './globals.css';
 
 const geistSans = Geist({
@@ -12,15 +13,29 @@ const geistMono = Geist_Mono({
   subsets: ['latin'],
 });
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#F8FAFC' },
+    { media: '(prefers-color-scheme: dark)', color: '#111216' },
+  ],
+  width: 'device-width',
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
   title: 'Taldra',
   description: 'Zero-touch inbound compliance verification and document extraction pipeline with Slack alerts.',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Taldra',
+  },
   icons: {
     icon: [
       { url: '/taldra-logo-light.png', media: '(prefers-color-scheme: light)' },
       { url: '/taldra-logo-dark.png', media: '(prefers-color-scheme: dark)' },
     ],
-    apple: '/taldra-logo-light.png',
+    apple: '/apple-touch-icon.png',
   },
   openGraph: {
     title: 'Taldra',
@@ -60,7 +75,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="font-sans antialiased bg-[#F8FAFC] dark:bg-[#111216] text-[#0F172A] dark:text-zinc-100 selection:bg-slate-900 selection:text-white dark:selection:bg-white dark:selection:text-black" suppressHydrationWarning>
-        {children}
+        <PWARuntime>{children}</PWARuntime>
       </body>
     </html>
   );
