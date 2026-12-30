@@ -19,6 +19,11 @@ import {
   Clock,
   Command,
   Check,
+  Bold,
+  Italic,
+  Underline,
+  Strikethrough,
+  Code,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEscapeLayer } from "@/lib/escapeStack";
@@ -30,7 +35,7 @@ export interface ShortcutItem {
   keys: string[];
   label: string;
   description: string;
-  category: "Navigation" | "Actions" | "Filter Presets";
+  category: "Navigation" | "Actions" | "Text Formatting" | "Filter Presets";
   icon: React.ElementType;
   action?: () => void;
 }
@@ -151,6 +156,48 @@ export function KeyboardShortcutsModal({
       icon: Command,
     },
 
+    // Text Formatting (Email Editors)
+    {
+      id: "format-bold",
+      keys: ["Ctrl + B"],
+      label: "Bold Text",
+      description: "Toggle bold formatting on selected email text",
+      category: "Text Formatting",
+      icon: Bold,
+    },
+    {
+      id: "format-italic",
+      keys: ["Ctrl + I"],
+      label: "Italic Text",
+      description: "Toggle italic formatting on selected email text",
+      category: "Text Formatting",
+      icon: Italic,
+    },
+    {
+      id: "format-underline",
+      keys: ["Ctrl + U"],
+      label: "Underline Text",
+      description: "Toggle underline formatting on selected email text",
+      category: "Text Formatting",
+      icon: Underline,
+    },
+    {
+      id: "format-strike",
+      keys: ["Ctrl + Shift + S"],
+      label: "Strikethrough Text",
+      description: "Toggle strikethrough formatting on selected email text",
+      category: "Text Formatting",
+      icon: Strikethrough,
+    },
+    {
+      id: "format-code",
+      keys: ["Ctrl + E"],
+      label: "Monospace / Code",
+      description: "Toggle inline monospace formatting on selected email text",
+      category: "Text Formatting",
+      icon: Code,
+    },
+
     // Filter Presets
     {
       id: "filter-all",
@@ -202,7 +249,12 @@ export function KeyboardShortcutsModal({
       s.category.toLowerCase().includes(filterQuery.toLowerCase())
   );
 
-  const categories: Array<ShortcutItem["category"]> = ["Navigation", "Actions", "Filter Presets"];
+  const categories: Array<ShortcutItem["category"]> = [
+    "Navigation",
+    "Actions",
+    "Text Formatting",
+    "Filter Presets",
+  ];
 
   return (
     <BottomSheet

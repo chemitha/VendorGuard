@@ -6,11 +6,13 @@ import { motion, AnimatePresence } from "motion/react";
 import {
   Bold,
   Italic,
+  Underline,
   Strikethrough,
   Code,
   ListOrdered,
   List,
   Quote,
+  MoreVertical,
 } from "lucide-react";
 import {
   EmojiEntry,
@@ -40,6 +42,7 @@ export interface EmailBodyEditorProps {
 interface ActiveFormats {
   bold: boolean;
   italic: boolean;
+  underline: boolean;
   strike: boolean;
   code: boolean;
   orderedList: boolean;
@@ -516,6 +519,7 @@ export function EmailBodyEditor({
     rect: CaretAnchorRect;
     active: ActiveFormats;
   } | null>(null);
+  const [showFormatOverflow, setShowFormatOverflow] = useState(false);
 
   // Floating emoji autocomplete state
   const [emojiQuery, setEmojiQuery] = useState<{
@@ -532,13 +536,19 @@ export function EmailBodyEditor({
     setEmojiActiveIndex(0);
   }, []);
 
+  const closeFormatOverflow = useCallback(() => {
+    setShowFormatOverflow(false);
+  }, []);
+
   const closeFormatToolbar = useCallback(() => {
+    setShowFormatOverflow(false);
     setFormatToolbar(null);
   }, []);
 
-  // Top-most Escape handling: emoji picker (95) -> selection toolbar (94)
+  // Top-most Escape handling: emoji picker (95) -> overflow menu (94) -> selection toolbar (93)
   useEscapeLayer(Boolean(emojiQuery && emojiQuery.items.length > 0), closeEmojiPicker, 95);
-  useEscapeLayer(Boolean(formatToolbar) && !emojiQuery, closeFormatToolbar, 94);
+  useEscapeLayer(Boolean(formatToolbar) && showFormatOverflow && !emojiQuery, closeFormatOverflow, 94);
+  useEscapeLayer(Boolean(formatToolbar) && !showFormatOverflow && !emojiQuery, closeFormatToolbar, 93);
 
   const commitHistorySnapshot = useCallback((customHtml?: string) => {
     const el = editorRef.current;
@@ -680,6 +690,7 @@ export function EmailBodyEditor({
     return {
       bold: safeQuery("bold"),
       italic: safeQuery("italic"),
+      underline: safeQuery("underline"),
       strike: safeQuery("strikeThrough"),
       code: Boolean(getClosestTag(range.commonAncestorContainer, "CODE", el)),
       orderedList: safeQuery("insertOrderedList"),
@@ -691,11 +702,13 @@ export function EmailBodyEditor({
   const updateSelectionToolbar = useCallback(() => {
     const el = editorRef.current;
     if (!el || typeof window === "undefined") {
+      setShowFormatOverflow(false);
       setFormatToolbar(null);
       return;
     }
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0) {
+      setShowFormatOverflow(false);
       setFormatToolbar(null);
       return;
     }
@@ -705,12 +718,14 @@ export function EmailBodyEditor({
       !el.contains(range.commonAncestorContainer) ||
       range.toString().trim().length === 0
     ) {
+      setShowFormatOverflow(false);
       setFormatToolbar(null);
       return;
     }
 
     const rect = range.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) {
+      setShowFormatOverflow(false);
       setFormatToolbar(null);
       return;
     }
@@ -896,7 +911,7 @@ export function EmailBodyEditor({
   };
 
   const applyFormat = useCallback(
-    (kind: "bold" | "italic" | "strike" | "code" | "ol" | "ul" | "quote") => {
+    (kind: "bold" | "italic" | "underline" | "strike" | "code" | "ol" | "ul" | "quote") => {
       const el = editorRef.current;
       if (!el) return;
       el.focus();
@@ -917,6 +932,8 @@ export function EmailBodyEditor({
         document.execCommand("bold");
       } else if (kind === "italic") {
         document.execCommand("italic");
+      } else if (kind === "underline") {
+        document.execCommand("underline");
       } else if (kind === "strike") {
         document.execCommand("strikeThrough");
       } else if (kind === "ol") {
@@ -1134,6 +1151,11 @@ export function EmailBodyEditor({
         applyFormat("italic");
         return;
       }
+      if (k === "u") {
+        e.preventDefault();
+        applyFormat("underline");
+        return;
+      }
       if (k === "e") {
         e.preventDefault();
         applyFormat("code");
@@ -1211,8 +1233,8 @@ export function EmailBodyEditor({
     requestAnimationFrame(() => updateSelectionToolbar());
   };
 
-  const toolbarButtons: Array<{
-    key: "bold" | "italic" | "strike" | "code" | "ol" | "ul" | "quote";
+  const primaryToolbarButtons: Array<{
+    key: "bold" | "italic" | "underline" | "strike";
     label: string;
     Icon: React.ComponentType<{ className?: string }>;
     isActive: boolean;
@@ -1226,40 +1248,60 @@ export function EmailBodyEditor({
           isActive: formatToolbar.active.italic,
         },
         {
+          key: "underline",
+          label: "Underline (Ctrl/Cmd+U)",
+          Icon: Underline,
+          isActive: formatToolbar.active.underline,
+        },
+        {
           key: "strike",
-          label: "Strikethrough",
+          label: "Strikethrough (Ctrl/Cmd+Shift+S)",
           Icon: Strikethrough,
           isActive: formatToolbar.active.strike,
         },
+      ]
+    : [];
+
+  const overflowToolbarButtons: Array<{
+    key: "code" | "ol" | "ul" | "quote";
+    label: string;
+    shortcut?: string;
+    Icon: React.ComponentType<{ className?: string }>;
+    isActive: boolean;
+  }> = formatToolbar
+    ? [
         {
           key: "code",
-          label: "Monospace / Code (Ctrl/Cmd+E)",
+          label: "Monospace",
+          shortcut: "Ctrl+E",
           Icon: Code,
           isActive: formatToolbar.active.code,
         },
         {
-          key: "ol",
-          label: "Numbered List",
-          Icon: ListOrdered,
-          isActive: formatToolbar.active.orderedList,
-        },
-        {
           key: "ul",
-          label: "Bullet List",
+          label: "Bullet list",
           Icon: List,
           isActive: formatToolbar.active.unorderedList,
         },
         {
+          key: "ol",
+          label: "Numbered list",
+          Icon: ListOrdered,
+          isActive: formatToolbar.active.orderedList,
+        },
+        {
           key: "quote",
-          label: "Blockquote",
+          label: "Quote",
           Icon: Quote,
           isActive: formatToolbar.active.blockquote,
         },
       ]
     : [];
 
+  const hasActiveOverflowFormat = overflowToolbarButtons.some((b) => b.isActive);
+
   const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1024;
-  const toolbarWidth = 276;
+  const toolbarWidth = 196;
   const toolbarLeft = formatToolbar
     ? Math.max(
         12,
@@ -1272,6 +1314,7 @@ export function EmailBodyEditor({
       ? formatToolbar.rect.bottom + 8
       : formatToolbar.rect.top - 48
     : 0;
+  const openOverflowBelow = formatToolbar ? formatToolbar.rect.top < 220 : false;
 
   return (
     <>
@@ -1332,6 +1375,7 @@ export function EmailBodyEditor({
           setTimeout(() => {
             const active = document.activeElement;
             if (active !== editorRef.current) {
+              setShowFormatOverflow(false);
               setFormatToolbar(null);
             }
           }, 80);
@@ -1366,7 +1410,7 @@ export function EmailBodyEditor({
                 aria-label="Text formatting"
                 className="z-90 flex items-center gap-0.5 px-1.5 py-1 rounded-full bg-white/95 dark:bg-zinc-900/95 text-slate-700 dark:text-zinc-200 border border-slate-200/90 dark:border-zinc-700/80 shadow-xl dark:shadow-2xl backdrop-blur-md select-none"
               >
-                {toolbarButtons.map(({ key, label, Icon, isActive }) => (
+                {primaryToolbarButtons.map(({ key, label, Icon, isActive }) => (
                   <button
                     key={key}
                     type="button"
@@ -1385,6 +1429,89 @@ export function EmailBodyEditor({
                     <Icon className="w-3.5 h-3.5" />
                   </button>
                 ))}
+
+                <span
+                  className="mx-0.5 h-4 w-px bg-slate-200 dark:bg-zinc-700/80 shrink-0"
+                  aria-hidden="true"
+                />
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    title="More formatting options"
+                    aria-label="More formatting options"
+                    aria-expanded={showFormatOverflow}
+                    aria-haspopup="menu"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setShowFormatOverflow((prev) => !prev)}
+                    className={cn(
+                      "w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer",
+                      showFormatOverflow || hasActiveOverflowFormat
+                        ? "bg-slate-900 text-white shadow-2xs dark:bg-white/20 dark:text-white"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
+                    )}
+                  >
+                    <MoreVertical className="w-3.5 h-3.5" />
+                  </button>
+
+                  <AnimatePresence>
+                    {showFormatOverflow && (
+                      <motion.div
+                        key="email-format-overflow-menu"
+                        initial={{ opacity: 0, y: openOverflowBelow ? -4 : 4, scale: 0.96 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: openOverflowBelow ? -4 : 4, scale: 0.96 }}
+                        transition={{ duration: 0.12, ease: "easeOut" }}
+                        role="menu"
+                        aria-label="More text formatting"
+                        onMouseDown={(e) => e.preventDefault()}
+                        className={cn(
+                          "absolute right-0 w-44 p-1.5 rounded-2xl bg-white/95 dark:bg-zinc-900/95 border border-slate-200/90 dark:border-zinc-700/80 shadow-xl dark:shadow-2xl backdrop-blur-md space-y-0.5",
+                          openOverflowBelow ? "top-full mt-2" : "bottom-full mb-2"
+                        )}
+                      >
+                        {overflowToolbarButtons.map(
+                          ({ key, label, shortcut, Icon, isActive }) => (
+                            <button
+                              key={key}
+                              type="button"
+                              role="menuitemcheckbox"
+                              aria-checked={isActive}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                applyFormat(key);
+                                setShowFormatOverflow(false);
+                              }}
+                              className={cn(
+                                "w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer",
+                                isActive
+                                  ? "bg-slate-900 text-white dark:bg-white/20 dark:text-white"
+                                  : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-zinc-200 dark:hover:bg-white/10 dark:hover:text-white"
+                              )}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <Icon className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">{label}</span>
+                              </span>
+                              {shortcut && (
+                                <span
+                                  className={cn(
+                                    "text-[10px] font-mono shrink-0",
+                                    isActive
+                                      ? "text-white/75"
+                                      : "text-slate-400 dark:text-zinc-500"
+                                  )}
+                                >
+                                  {shortcut}
+                                </span>
+                              )}
+                            </button>
+                          )
+                        )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>,
