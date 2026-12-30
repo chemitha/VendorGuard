@@ -27,14 +27,32 @@ export const metadata: Metadata = {
   },
 };
 
+const themeInitScript = `
+(function() {
+  try {
+    var stored = window.localStorage.getItem('vendorguard_theme');
+    var isDark = stored === 'dark';
+    var root = document.documentElement;
+    root.classList.toggle('dark', isDark);
+    root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    if (document.body) {
+      document.body.classList.toggle('dark', isDark);
+    }
+  } catch (e) {}
+})();
+`;
+
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body className="font-sans antialiased bg-[#F8FAFC] dark:bg-black text-[#0F172A] dark:text-zinc-100" suppressHydrationWarning>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="font-sans antialiased bg-[#F8FAFC] dark:bg-[#111216] text-[#0F172A] dark:text-zinc-100 selection:bg-slate-900 selection:text-white dark:selection:bg-white dark:selection:text-black" suppressHydrationWarning>
         {children}
       </body>
     </html>

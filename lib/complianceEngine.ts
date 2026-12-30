@@ -288,3 +288,61 @@ export function clearPersistedData(): void {
     console.error("Failed to clear localStorage:", err);
   }
 }
+
+/**
+ * Resolves the actual defective compliance document type for outbound cure notices,
+ * preventing background inspector tab toggles from selecting a verified document.
+ */
+export function resolveVendorNoticeDocType(
+  vendor: {
+    documents?: Array<{
+      type?: string;
+      status?: string;
+      extractedData?: {
+        taxIdOrEin?: string;
+        isSigned?: boolean;
+        coverageAmount?: number;
+        expirationDate?: string;
+      };
+    }>;
+  },
+  requestedDocType?: string
+): string {
+  const coi = vendor.documents?.find((d) => d.type === "COI");
+  const w9 = vendor.documents?.find((d) => d.type === "W9");
+
+  const coiUrgentDefect =
+    !coi ||
+    coi.status === "EXPIRED" ||
+    coi.status === "INCOMPLETE" ||
+    coi.status === "ACTION_REQUIRED";
+  const coiExpiringSoon = coi?.status === "EXPIRING_SOON";
+  const coiHasIssue = coiUrgentDefect || coiExpiringSoon;
+
+  const w9HasIssue =
+    !w9 ||
+    w9.status === "INCOMPLETE" ||
+    w9.status === "ACTION_REQUIRED" ||
+    !w9.extractedData?.taxIdOrEin ||
+    w9.extractedData?.isSigned === false;
+
+  if (coiHasIssue && !w9HasIssue) {
+    return "ACORD 25 Certificate of Insurance";
+  }
+  if (w9HasIssue && !coiHasIssue) {
+    return "IRS Form W-9";
+  }
+  if (coiHasIssue && w9HasIssue) {
+    if (
+      requestedDocType === "IRS Form W-9" ||
+      requestedDocType === "ACORD 25 Certificate of Insurance"
+    ) {
+      return requestedDocType;
+    }
+    return coiUrgentDefect
+      ? "ACORD 25 Certificate of Insurance"
+      : "IRS Form W-9";
+  }
+
+  return requestedDocType || "ACORD 25 Certificate of Insurance";
+}

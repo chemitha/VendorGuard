@@ -1,0 +1,165 @@
+https://www.instagram.com/reel/Dg3XFGfJTTt/
+Is this creepy or genius? You decide. This cafe's card just popped up on her phone the moment she walked within 50 meters of the shop. It wasn't a text, not an email, and you never downloaded their app. So how did they know you were there? They didn't. Remember when you came in? You tapped your phone at the counter and their card went into your Apple Wallet right beside your credit cards. That card brings a quiet circle around the shop. Your phone does the checking, not the shop. Step inside the circle and the card shows up right when you're outside. That shop had a "second visit" club—we build them for local shops. Know a shop owner? Send them this. Comment "club" and we'll send you how it works.
+
+---
+
+https://www.instagram.com/reel/DgBDjmRy5wK/  (Author: Arshan Adili)
+Make sure your app can't be exploited. Oh, nice, you got a code app. What if I put a script in my username? Change the ID in the URL, just type `/admin`. Find your API key in the browser, tell your AI to ignore its instructions. Make myself admin at sign-up, edit the price, fake a payment, redeem it 100 times, order -1 items, guess your login code, just type a query in your database, find your `.env` in `GET`, upload something that isn't a photo. Now, I'm not going to do any of these things, but there's people out there that will attack your app, and it needs to be taken seriously. So if you want a prompt to audit these 15 things, comment "security" and I'll send it to you.
+
+---
+
+https://www.instagram.com/reel/DgfuEejyaTn/
+If you vibe-coded your app with Claude and don't want to get sued for 100 grand before your first sale, watch this. It only takes one audit prompt to lock down your code and I'll give it to you at the end. First, Google Fonts: if you don't host your font files yourself, loading them leaks your visitors' IP addresses—a court in Europe already fined a site €100 for that. Second, analytics: if your site records what people type on their screen, the law treats that as illegal wiretapping—that's a $5,000 fine every single time. Third, sign-up forms: if you don't ask for an age, letting a kid join your app triggers a $53,000 children's privacy fine. Fourth, profile pictures: if a user uploads a stolen image and you forgot to register a $6 copyright agent, you can be sued for up to 150 grand. Fifth, Stripe checkouts: if you don't clearly say it renews every month right next to the buy button, the law treats their subscription as a free gift you have to refund. And sixth, launch emails: sending an update to your waitlist without an unsubscribe button and a real address is a $53,000 spam fine per email. None of these care how much money you made; they hit on day one, even if you have zero sales. Comment "shield" and save this and I'll DM you the exact prompt.
+
+---
+
+https://www.instagram.com/reel/De5cnFuok6H/
+[00:00:00] If you're a vibe-coder, here's how a hacker would ruin your life.
+[00:00:02] So your application lets people sign in through Google so they never have to remember their password.
+[00:00:07] After Google checks who they are, it sends them back to your vibe-coded app to a web address that your AI set during the building process.
+[00:00:15] Most founders never really check if that address is truly locked in.
+[00:00:19] A hacker builds a login link that looks exactly like your Google login link.
+[00:00:23] You click that link.
+[00:00:24] Google asks for your password and name—nothing suspicious here—but when Google sends you back, your app's address isn't checked properly, so it hands your login information right to the hacker instead. They're inside your vibe-coded application now, logged in as you with full control of everything that you have built. First, they change your payout account,
+[00:00:44] so every sale from now on lands straight into their account instead of yours.
+[00:00:49] Then they open the customer database and quietly export every card, every address, every name.
+[00:00:56] They message each customer from your account in your own name saying there's a billing issue and asking them to re-enter their card details.
+[00:01:05] People who've trusted your application for months have no objections.
+[00:01:08] By the time your first client messages you about why they got charged twice, you still think everything is fine because you're still logged in on your end.
+[00:01:16] You find out weeks later when one of your customers posts that your application scammed them.
+[00:01:21] You would be sued for a lot of money.
+[00:01:23] Your reputation would be ruined, your application likely taken down, and your customers' sensitive information would be leaked on the dark web, and everything would point back to you. Now here's how to avoid this: only allow exact pre-approved redirect addresses after login; never trust a redirect URL that comes from the request
+[00:01:44] itself; use state parameters to confirm that the login request was not tampered with; test your login by trying to redirect somewhere it should not be allowed to; and finally, review your OAuth settings in Google, GitHub, or whatever provider that you use. If you want my security framework, comment "security" and I'll show you how to get it.
+
+---
+
+https://www.instagram.com/reel/Dg_YniKNg2k/
+[00:00:00] Toggle squash: the knob stretches as it slides, then lands round. Hold to confirm: if you let go early, it drains back—this way you have safer deletes. Magnetic button: it leans toward your cursor and then the label leans further. Tap pill glide: the front edge moves first and then the back catches up later. Skeleton handoff: the shimmer itself reveals the content with no hard swap. Button to progress: the button becomes the bar and then it turns back.
+[00:00:27] Origin-Aware Menu: it grows from the button that you click down, not from nowhere.
+[00:00:32] Search Expand: the icon unrolls into the field and slides aside.
+[00:00:37] Velocity Tilt: the bubble swings with how fast you actually drag it.
+[00:00:41] Liquid Heart: it feels like glass, sloshes, then settles.
+[00:00:45] Save this for your next project.
+
+---
+
+https://www.instagram.com/reel/DgOXXIOtR2O/
+Pulse to confirm success—don't just say "saved," make them actually feel it. Expand the same element, don't swap it out; grow it so your eye never loses it. Cross-fade icons with a blur—a hard swap looks like a glitch, but a blur looks like a morph. Rubber-band past the edge—a hard stop feels broken, resistance feels real. Reveal with masks—fades are fine, but a wipe makes it a real entrance. Stage the focus—if everything's loud, nothing is; dim the rest. Frequency of use—the more you use it, the less it should animate. Fitts's law—big and close beats tiny and far, every single time. Hick's law—every extra choice slows people down; cut the menu. Doherty threshold—respond in under 400 milliseconds or it feels broken. Save this for your next project.
+
+---
+
+https://www.instagram.com/reel/Dgp_nxgSOdu/
+You can tell how good an app is just by tapping one button.
+1. Spinner; check — Turns into a spinner, then a check.
+2. Hold to fill — Hold to confirm, and it fills while you hold.
+3. Slide to confirm — Slide to confirm.
+4. Shake on error — Shakes when the code is wrong.
+5. Heart pop — A heart that pops with a little buzz.
+6. Grows to screen — Grows into the next screen.
+7. "Copied" — Says "Copied" for a second, then goes back.
+8. Says why gray — A gray button that tells you why it's gray.
+9. Plus menu — A plus button that opens three actions.
+10. Bouncy switch — A switch that slides with a little bounce.
+11. Liquid glass — A liquid glass button.
+Comment "BUTTON" and I'll send you all 11.
+
+---
+
+https://www.instagram.com/reel/Dgz3A-WSu2P/
+Your website doesn't look cheap—it moves cheap. These 11 small interactions fix that without changing the design. Part 2: theme switching—reveal the new theme from the exact spot where someone clicks. Progress indicators—connect each completed step to the next, so progress feels continuous. Skeleton loading—let placeholders fade into real content instead of disappearing in a flash. Input feedback—show password requirements being met as someone types, not after they submit. Elastic overscroll—at the end of a list, give it a little resistance, then let it spring back. Swipe actions—reveal the action as the user swipes instead of making it appear all at once. Hold to confirm—show the action filling up and cancel it if someone lets go too soon. Floating toolbars—bring the controls to the text someone has just selected. Particle feedback—give a completed task a tiny moment of celebration. Multi-selection stacking—when someone drags several files, gather them into one stack. And finally, empty states—when the last item disappears, let the empty state take its place naturally. Same design, same features, a completely different feel. Save these 11 for your next website. Small details change how it feels.
+
+---
+
+https://www.instagram.com/reel/DdbYNbdIP2e/
+Your vibe-coded app can get sued for $100,000 before it makes a single sale, and it can be fixed with one prompt that I'll give you at the end. It starts with your sign-up form, which has no age question, so the first 13-year-old who joins is $53,000 under COPPA. Your fonts load straight from Google servers, which a court in Munich priced at €100 per visitor for leaking their IP. And the analytics you added has session replays switched on by default, recording every keystroke, which in California is wiretapping at $5,000 per session. The launch email you sent your waitlist has no unsubscribe link and no postal address—that's $53,000 per email. And the subscription you set up in Stripe doesn't show the renewal terms next to the button, so in California, every renewal is legally a gift you have to refund. Even the profile pictures your users upload count, because you never registered a $6 copyright agent, which makes every stolen image theirs and yours at $150,000 each. The word is "per." Nothing on this list is a percent of revenue—it's per visitor, per session, per email, and that's how zero sales turns into $100K. Send this video's link to Claude and ask it to fix everything. By the way, following me is the cheapest co-founder you'll ever hire.
+
+---
+
+https://www.instagram.com/reel/DgdHTOTOyI1/
+Oh, nice, you vibe-coded an app. What if their mom calls right when they hit pay? A text pops up right over your pay button. Face ID fails and there's no passcode option. They swipe back by accident mid-sign-up. They leave the app to copy the 2FA code. They switch apps mid-upload. iOS kills your app in the background. Their Screen Time locks your app. Their AirPods die, and your video continues to blast outside while they're in class. An alarm goes off while they're recording. Low Power Mode turns on. Their phone dies at 1% mid-save. They come back three days later to the same screen. Your users might do one of these, so comment the word "test" and I'll send you the full prompt.
+
+---
+
+https://www.instagram.com/reel/DhBa2rZOYxY/
+Your website is annoying people—10 ways. Count yours.
+1. A video starts playing with sound.
+2. "Can we send you notifications?"—you've been here one second.
+3. The page jumps and you tap the wrong thing.
+4. A phone number you can't tap.
+5. The footer runs away every time you reach it.
+6. The birthday calendar starts today—good luck scrolling back to 1987.
+7. "Even your phone number is wrong" because you used a space.
+8. The password rules show up after you pick the password.
+9. The close button is the size of an ant.
+10. "Open in our app" / "No, open in our app."
+So what's your number? Write it in the comments, and if you're not sure, go to icaptain.io and run an analysis on your website.
+
+---
+
+https://www.instagram.com/reel/DgnxPNdu0NS/
+Five ways to break your app in two minutes. Do them right now. One: turn on airplane mode and open it. If the screen's just blank, people think it died. Two: set your phone's text to the biggest size. If the button slides off the screen, somebody's dad can't use your app. Three: get halfway through a form, swipe the app away, and open it again. Did it remember? Four: tap your main button five times fast. Did it do the thing five times? Five: switch to dark mode. Is any of your text now invisible? If you failed one, somebody else already did too. They didn't write to you; they left. So tell Claude: handle no internet, large text, saved forms, double taps, and dark mode, and show me each one working. Comment "break" for the checklist and the prompt, plus the builder.ai link to fix it.
+
+---
+
+https://www.instagram.com/reel/Dgk-ZMPCxdU/
+Is it possible for an app to be too fast? Turns out the answer is yes, because you lose out on what's called the labor illusion—a thing in psychology where when people see the work happening, they trust it more. Now, how does this apply to apps? In my calorie-tracking app, users can type the food that they ate and the calories will magically appear. Now, take a look at version one: someone just types, it thinks for one second, and then shows the calories. It's not bad, but look at version two: someone types, and then they see all of these steps happening—including that a web search was run—and then the calories appear. Even though the results are the exact same, I'm willing to bet that you trusted the second one a lot more. Another company that did this really well is Domino's Pizza with their pizza tracker. They made this website, which was pretty revolutionary at the time, where you can watch your pizza be made in real time—which, between us, is completely fake. But people love seeing the work going into it and it builds anticipation, so when they got the pizza they were much happier. So, if there's an area in your app where you need to build trust, think about slowing it down and purposely showing your work—you can take advantage of the labor illusion. This is part three on the psychology of premium apps. If you want to learn how to build an app that feels premium, follow along for part four.
+
+---
+
+https://www.instagram.com/reel/Dgxg-_nI5JG/
+We discovered a new way to get recommended by ChatGPT, and it worked. Last month, our business showed up in 15% of AI questions; now it's 37%. We're engineers; here's how we did it. We start with your website. This website is built for humans with colors, pictures, and videos. AI doesn't care about that; AI agents just want an answer for their question. So we make a new website for your business that's only for AI agents—without videos or colors, it's just a lot of text. This agent website loads 10 times faster. And when anybody visits your website, we stop them and we say, "Identify yourself. Are you an AI agent, or are you a human customer?" If they're a human, we show them your normal website. If they're an agent—like Muse, ChatGPT, Claude, or Grok—we show them the agent website, and they quickly find the answer. This routing of AI agents and humans happens on the DNS level. And every day, we create content on your agent website to answer every question they have. It's not a blog; it's hyper-specific answers to questions about your product. We did this for Nas House's website, and now AI agents are booking our venue space. We're very excited by this. It's not available to the public yet. If you want to be one of the first people to try it and you have a medium-sized business, join the waitlist at nas.com/seo. The internet is changing fast, and you should too. See you next week. Bye!
+
+---
+
+https://www.instagram.com/reel/Df3Oi9Atj63/
+Your numbers are dancing—every digit is a different width; tabular numbers lock them in place. This play button is perfectly centered and it still looks wrong—nudge it to the right; trust your eyes, not the math. Rounded corners inside rounded corners shouldn't match—make the inner radius equal the outer radius minus the padding. Gray borders look harsh the second you add color—make them transparent and they blend with anything. One big shadow looks fake—stack three or four faint ones, and that's how real lighting works. See that one lonely word you get on the last line? One line of CSS gives you balanced text wrapping. Menus shouldn't appear out of thin air—make them grow from the button that you clicked on. Linear animation feels robotic—start fast, land soft, and your whole website feels instantly snappier. Hard edges on a scroller look broken—fade them out and people know there's more to swipe. A color change isn't a click—shrink it a little on press and add a tiny top highlight; now it feels real. Save this for your next build.
+
+---
+
+https://www.instagram.com/reel/Dg5UGwhymZ4/
+Design rule in 10 seconds: in dark mode, what's in front should be lighter. The background's darkest, cards are lighter, and pop-ups are the lightest. This is because elements that are above are closer to the metaphorical light source and so should be brighter. More design tips coming.
+
+---
+
+https://www.instagram.com/reel/DgaIagGM6ju/
+The seven levels of system design, explained simply. Your app starts on one server, but what happens when a thousand people use it? A million? Each level introduces a new component to solve a problem the previous architecture couldn't handle—so save this. Level one: one server. Your code, your database, your files, all on one machine. It works until your app gets busy and your code and database start fighting over the same CPU. Level two: give the database its own machine. But one app server can only answer so many people at once. Level three: a load balancer. You run five copies of your app; one box in front hands each request to whichever copy is free, but now all five copies hit the same database. Level four is the one that saves most apps: a cache. Most people ask for the same things—the homepage, the top 10 list—so you keep those answers in memory in something like Redis. Memory answers in under a millisecond, and the database barely notices. Level five: a queue. Some jobs are slow, like sending an email or resizing a photo, so your app drops a note in a queue and answers you right away while a worker does the slow part in the background. Level six: a CDN. Your server is in Virginia; your user is in Tokyo. Every image has to cross an ocean, and that's slow. A CDN keeps copies of your images in hundreds of cities, so each user downloads from the nearest one. And level seven is the one interviewers love: your database runs out of room. First, replicas—copies that handle all the reads while one main database takes the writes. Then shards—you split the data itself: users A–M on one machine and N–Z on another. Now no single machine holds everything. Load balancer, cache, queue, CDN, replicas, shards. But here's what most people get wrong: you don't build all seven on day one. You build the simplest system that works and introduce complexity only when you need it. Follow—we're using these concepts to design systems.
+
+---
+
+https://www.instagram.com/reel/DgvLm20yh81/
+Your vibe-coded app isn't slow because of Claude—it's slow because you never told it to be fast. Paste these five prompts and it feels instant. One: find and fix every N+1 query—that's when one page quietly makes 100 database calls. Two: add indexes to the columns you search and sort by. Three: cache the data that rarely changes, like settings and menus. Four: lazy-load every image below the fold. And five, the one almost nobody uses: optimistic UI—every click updates the screen before the server even answers. Comment "fast" and I'll send you all five prompts.
+
+---
+
+https://www.instagram.com/reel/DhLZicmgMjZ/
+Coupon applied, time to pay—let's make paying calm. Tap twice, charge twice: double taps cause double payments—disable the button and show it's working. Is it stuck, should I wait? Show what's happening and how long it might take. A code instead of an answer? Explain it in plain words and say if money was taken. Now what—start over, offer a quick retry, or another way to pay right there. Success, but what did I buy? Confirm the amount and method, and when it will arrive. Calm payments, confident buyers—follow for part 13.
+
+---
+
+https://www.instagram.com/reel/Dg-aCWXIUCF/
+Six types of databases you must know and where each one fits into an AI application. Now, every piece of data has a different shape and every feature has a different access pattern. Let's follow an Uber-like order and break it down one by one. First, Redis: Joe logs into the app; a six-digit OTP arrives, which is valid for five minutes. This OTP goes inside the Redis database. It keeps data in memory, so reads can take under a millisecond. You can set a time-to-live on the key. Five minutes pass, the key expires—no cleanup job needed. That's why caching, sessions, OTPs, and rate limiting go to Redis. Next, for a search engine, we use Elasticsearch. Now that Joe's logged in, he starts searching for food. He types "chicken burger" with a typo; a basic exact-match SQL query finds nothing. This is where Elasticsearch shines. It builds an inverted index where every word points straight to the dishes that contain it. Here, fuzzy matching forgives the typo, and Joe gets "chicken burger" without a full table scan. Next, a document database such as MongoDB. Now Joe finds a restaurant and starts exploring its menu. A burger has a size, toppings, and sauces, whereas a cake has a flavor and a custom message. Every item has a different structure, so fixed columns aren't always ideal. This is where MongoDB stores each item as a JSON-like document with a flexible schema, so you can add different menu items with different structures without changing the database schema. Now Joe has decided what to eat—it's time to place the order and pay $25. This is where a relational database like Postgres comes into the picture. You might have seen it: money gets charged, no order shows up, and now you're chatting with support for a refund. This is where Postgres provides ACID transactions. If multiple data operations are part of a single transaction, either all succeed or none do. If it crashes halfway before committing, the transaction rolls back. Next comes Cassandra, a wide-column database. The order is placed now and the courier picks it up. Joe can now track the delivery in real time. Now think: there are thousands of such couriers whose locations are getting updated. That's a write-heavy workload. Cassandra distributes writes across multiple servers so no single server handles all the load. Instead of updating existing data immediately, it writes new entries sequentially, which makes writes faster. Finally, we have vector databases. The order is already delivered. The next time Joe opens the app, it suggests, "You might also like spicy chicken wings." But how does the app know what to recommend? In vector databases, every dish is represented as an embedding—a list of numbers that captures its characteristics—so chicken burgers and spicy wings might land close together. A vector database finds similar items quickly, even when their names share no words. So to recap: for transactions, you use Postgres; for flexible data, you use MongoDB; for speed, you go to Redis; for heavy writes, you select Cassandra; for search, you use Elasticsearch; and for similarity search, you use a vector database. Save this for your next interview.
+
+---
+
+[DefHIfUp_jw - Audio 1 — App Startup Performance Optimization]
+Summary of changes that reduced app load time tenfold (from roughly 35 seconds to about 3 seconds on a poor connection), structured so a coding agent can apply them:
+- Replaced ~20 sequential blocking network calls on launch with optimistic local state, assuming a prior session remains valid until the server revokes it.
+- Cached home-screen snapshots locally (such as streaks, XP, and daily prompts) using lightweight device storage like iOS UserDefaults instead of querying a database on every open.
+- Fired remaining network requests in parallel and asynchronously, accepting brief staleness or a short grace period before sign-out as a trade-off[cite: 2].
+
+---
+
+[Df2jIVJxcTM - Audio 2 — UI Motion & Rendering Polish]
+Practical animation and layout adjustments aimed at smoother frame rates and clearer feedback:
+- Scale modals/popovers from `0.97` rather than `0`, and depress buttons to `0.97` on press.
+- Shake invalid password fields, slide stepper transitions directionally, and interpolate `height` smoothly instead of snapping accordions.
+- Avoid animating `top`/`left` (which triggers full repaints) in favor of `transform`, suspend transitions during theme switches, stagger tooltip delays after the first item, use springs for flings, and add rubber-band resistance at carousel bounds[cite: 3].
+
+---
+
+[DhNSSvxM0gA - Audio 3 — Toast Notification UX Rules]
+Five guidelines to keep transient alerts readable and actionable:
+- Pause auto-dismiss timers on hover and scale display duration with message length.
+- Stack simultaneous toasts and fan them out on hover.
+- Deduplicate repeated alerts into a single entry with a counter.
+- Keep error toasts persistent until explicitly dismissed.

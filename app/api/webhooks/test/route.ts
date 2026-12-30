@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { addAuditLog } from "@/lib/db";
+import {
+  clampString,
+  escapeSlackMrkdwn,
+  safeFetchPublicWebhook,
+  validatePublicWebhookUrl,
+} from "@/lib/serverSecurity";
 
 export interface WebhookTestRequest {
   channel: "slack" | "teams" | "email";
@@ -15,14 +21,29 @@ export async function POST(req: NextRequest) {
 
   try {
     const body: WebhookTestRequest = await req.json();
-    const {
-      channel,
-      webhookUrl,
-      channelTarget,
-      recipients,
-      triggerType = "expired_coi",
-      vendorName = "Apex Freight Systems LLC",
-    } = body;
+    const channel = body?.channel;
+    if (channel !== "slack" && channel !== "teams" && channel !== "email") {
+      return NextResponse.json(
+        {
+          success: false,
+          statusCode: 400,
+          statusText: "Invalid Channel",
+          latencyMs: Date.now() - startTime,
+          error: "Channel must be one of: slack, teams, or email.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const webhookUrl = typeof body.webhookUrl === "string" ? body.webhookUrl.trim() : undefined;
+    const channelTarget = clampString(body.channelTarget, 120);
+    const recipients = clampString(body.recipients, 300);
+    const triggerType: "expired_coi" | "missing_w9" | "upcoming_expiry" =
+      body.triggerType === "missing_w9" || body.triggerType === "upcoming_expiry"
+        ? body.triggerType
+        : "expired_coi";
+    const vendorName = clampString(body.vendorName, 140, "Apex Freight Systems LLC");
+    const safeSlackVendor = escapeSlackMrkdwn(vendorName, 140);
 
     const eventTitles: Record<string, string> = {
       expired_coi: "AP Payment Hold Triggered: Expired COI Certificate",
@@ -58,7 +79,7 @@ export async function POST(req: NextRequest) {
             fields: [
               {
                 type: "mrkdwn",
-                text: `*Vendor Entity:*\n${vendorName}`,
+                text: `*Vendor Entity:*\n${safeSlackVendor}`,
               },
               {
                 type: "mrkdwn",
@@ -202,19 +223,43 @@ export async function POST(req: NextRequest) {
     let responseBody: any = { ok: true, message: "Delivery acknowledged by remote broker" };
 
     // Check if the user supplied an actual real custom webhook URL (not dummy placeholder)
-    if (!isPlaceholderUrl(webhookUrl)) {
+    if (webhookUrl && !isPlaceholderUrl(webhookUrl)) {
+      const urlCheck = await validatePublicWebhookUrl(webhookUrl);
+      if (!urlCheck.ok) {
+        const latencyMs = Date.now() - startTime;
+        return NextResponse.json(
+          {
+            success: false,
+            statusCode: 400,
+            statusText: "Blocked Destination",
+            latencyMs,
+            timestamp: new Date().toISOString(),
+            channel,
+            target: targetDesc,
+            triggerType,
+            vendorName,
+            error: urlCheck.reason || "Private or local network webhook URLs are not allowed.",
+            responseBody: {
+              ok: false,
+              error: urlCheck.reason || "Private or local network webhook URLs are not allowed.",
+            },
+          },
+          { status: 400 }
+        );
+      }
+
       try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const realRes = await safeFetchPublicWebhook(
+          urlCheck.normalizedUrl || webhookUrl,
+          {
+            method: "POST",
+            headers: requestHeaders,
+            body: JSON.stringify(payload),
+          },
+          4000,
+          2
+        );
 
-        const realRes = await fetch(webhookUrl as string, {
-          method: "POST",
-          headers: requestHeaders,
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-
-        clearTimeout(timeoutId);
         statusCode = realRes.status;
         statusText = HTTP_STATUS_TEXT[realRes.status] || realRes.statusText || (realRes.ok ? "OK" : "Error");
         isSuccess = realRes.ok;
@@ -224,20 +269,39 @@ export async function POST(req: NextRequest) {
           responseBody = JSON.parse(resText);
         } catch {
           responseBody = {
-            rawResponse: resText || (realRes.ok ? "ok" : "remote error"),
+            rawResponse: resText.slice(0, 1000) || (realRes.ok ? "ok" : "remote error"),
             statusCode,
             statusText,
           };
         }
       } catch (networkErr: any) {
-        console.warn("Real webhook dispatch error, falling back to simulated handshake:", networkErr.message);
+        if (networkErr?.name === "BlockedWebhookUrlError") {
+          const latencyMs = Date.now() - startTime;
+          return NextResponse.json(
+            {
+              success: false,
+              statusCode: 400,
+              statusText: "Blocked Destination",
+              latencyMs,
+              timestamp: new Date().toISOString(),
+              channel,
+              target: targetDesc,
+              triggerType,
+              vendorName,
+              error: networkErr.message,
+              responseBody: { ok: false, error: networkErr.message },
+            },
+            { status: 400 }
+          );
+        }
+        console.warn("Real webhook dispatch error, falling back to simulated handshake:", networkErr?.message);
         statusCode = 200;
         statusText = "OK (Simulated Endpoint)";
         isSuccess = true;
         responseBody = {
           ok: true,
           mode: "simulated_endpoint",
-          note: `Remote endpoint ping timed out or CORS restricted. Simulated delivery accepted.`,
+          note: "Remote endpoint ping timed out or was unreachable. Simulated delivery accepted.",
         };
       }
     } else {

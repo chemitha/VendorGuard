@@ -16,6 +16,19 @@ body {
   scroll-behavior: smooth;
 }
 
+/* Universal Text Highlight (Selection) that dynamically changes with theme switch */
+::selection {
+  background-color: #0f172a; /* slate-900: crisp dark highlight in light mode */
+  color: #ffffff;
+}
+
+.dark ::selection,
+html.dark ::selection,
+body.dark ::selection {
+  background-color: #ffffff; /* pure white highlight in dark mode */
+  color: #09090b; /* zinc-950 */
+}
+
 /* Global Custom Scrollbar (Stripe / Linear / Vercel Aesthetic) */
 ::-webkit-scrollbar {
   width: 6px;
@@ -80,19 +93,110 @@ body {
   scrollbar-width: none;
 }
 
-/* View Transitions API: Circular Mask Reveal from Button */
+/* ==========================================================================
+   Theme Transition Styles:
+   - Desktop PC: Full circular clip-path mask expansion centered at cursor
+   - Mobile: Normal smooth cross-fade transition (NO clip mask) for fluid 60 FPS
+   ========================================================================== */
+
+/* Universal View Transition Base */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation: none;
   mix-blend-mode: normal;
 }
 
-::view-transition-old(root) {
-  z-index: 1;
+/* Desktop PC (>= 768px): Smooth Circular Clip Mask Reveal */
+@media (min-width: 768px) {
+  ::view-transition-old(root) {
+    z-index: 1;
+    animation: none;
+  }
+
+  ::view-transition-new(root) {
+    z-index: 99999;
+    animation: 0.45s cubic-bezier(0.4, 0, 0.2, 1) both theme-circle-reveal;
+    will-change: clip-path;
+  }
 }
 
-::view-transition-new(root) {
-  z-index: 99999;
+@keyframes theme-circle-reveal {
+  0% {
+    clip-path: circle(0px at var(--ripple-x, 50vw) var(--ripple-y, 50vh));
+  }
+  100% {
+    clip-path: circle(var(--ripple-radius, 150vmax) at var(--ripple-x, 50vw) var(--ripple-y, 50vh));
+  }
+}
+
+/* Mobile (< 768px) & Forced Mobile Cross-Fade Mode: Smooth Whole-Page Cross-Fade (No Clip Mask) */
+@media (max-width: 767px) {
+  ::view-transition-old(root) {
+    z-index: 1;
+    animation: 0.25s cubic-bezier(0.4, 0, 0.2, 1) both theme-mobile-fade-out;
+  }
+
+  ::view-transition-new(root) {
+    z-index: 2;
+    animation: 0.25s cubic-bezier(0.4, 0, 0.2, 1) both theme-mobile-fade-in;
+    clip-path: none !important;
+  }
+}
+
+html.theme-crossfade::view-transition-old(root) {
+  z-index: 1;
+  animation: 0.25s cubic-bezier(0.4, 0, 0.2, 1) both theme-mobile-fade-out !important;
+}
+
+html.theme-crossfade::view-transition-new(root) {
+  z-index: 2;
+  animation: 0.25s cubic-bezier(0.4, 0, 0.2, 1) both theme-mobile-fade-in !important;
+  clip-path: none !important;
+}
+
+@keyframes theme-mobile-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes theme-mobile-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Suppress component-level CSS transitions during View Transition snapshot capture
+   so that all elements (background, cards, badges, text) render their final theme colors
+   instantaneously and synchronously in the captured frame. */
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition: none !important;
+}
+
+/* Fallback for browsers without View Transitions API */
+html.theme-fallback-transition body,
+html.theme-fallback-transition .glass-box,
+html.theme-fallback-transition header {
+  transition: background-color 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+              border-color 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+              color 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+/* Recharts SVG Theme Transitions */
+.recharts-cartesian-grid line,
+.recharts-cartesian-axis line,
+.recharts-cartesian-axis-tick text,
+.recharts-reference-line line,
+.recharts-cartesian-grid-horizontal line,
+.recharts-cartesian-grid-vertical line {
+  transition: stroke 0.2s ease, fill 0.2s ease, opacity 0.2s ease;
 }
 
 /* Fallback Ripple Expansion Animation */
@@ -160,3 +264,492 @@ body {
   animation: pulse-ring 2.4s ease-in-out infinite;
 }
 
+/* ASCII Skeleton & Reveal Decode Animations */
+@keyframes ascii-shimmer {
+  0% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0.4;
+  }
+}
+
+.ascii-skeleton-shimmer {
+  animation: ascii-shimmer 1.8s ease-in-out infinite;
+}
+
+:root {
+  --bg: #F8FAFC;
+  --fg: #0f172a;
+  --muted: #64748b;
+  --faint: #94a3b8;
+  --line: rgba(0, 0, 0, 0.08);
+  --line-strong: rgba(0, 0, 0, 0.22);
+  --glass: rgba(255, 255, 255, 0.92);
+  --glass-strong: #ffffff;
+  --glass-line: rgba(0, 0, 0, 0.1);
+  --glass-hi: rgba(255, 255, 255, 0.95);
+  --glass-shadow: rgba(15, 23, 42, 0.08);
+  --sunken: rgba(0, 0, 0, 0.04);
+  --solid: #0f172a;
+  --on-solid: #ffffff;
+  --ok: #10b981;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --ascii-font: var(--font-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ascii-skeleton: currentColor;
+  --ars-base: 0.35;
+  --ars-wave: 1;
+  --ars-band: 40%;
+}
+
+html.dark,
+:root[data-theme="dark"],
+.dark {
+  color-scheme: dark;
+  --bg: #111216;
+  --fg: #ededef;
+  --muted: #a3a3ac;
+  --faint: #878791;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.19);
+  --glass: #17181f;
+  --glass-strong: #1f2029;
+  --glass-line: rgba(255, 255, 255, 0.09);
+  --glass-hi: rgba(255, 255, 255, 0.08);
+  --glass-shadow: rgba(0, 0, 0, 0.72);
+  --sunken: #0e0f13;
+  --solid: #ededef;
+  --on-solid: #111216;
+}
+
+/* Precision Container Windows (20px radius, specular 1px border highlight) */
+.glass-box {
+  position: relative;
+  border-radius: 20px;
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  box-shadow: inset 0 1px 0 var(--glass-hi), 0 20px 40px -15px var(--glass-shadow);
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+html:not(.dark) .glass-box {
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+}
+
+html:not(.dark) .glass-box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 34%, rgba(255, 255, 255, 0) 70%, rgba(255, 255, 255, 0.1));
+}
+
+.dark .glass-box {
+  background: #17181f;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 30px rgba(0, 0, 0, 0.36);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.dark .glass-box::after {
+  display: none;
+}
+
+/* Dedicated Solid Surfaces for Modals & Slide-out Drawers */
+.modal-surface {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.dark .modal-surface {
+  background: #17181f;
+  color: #ededef;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 12px 36px rgba(0, 0, 0, 0.42);
+}
+
+.drawer-surface {
+  background: #ffffff;
+  color: #0f172a;
+  border-left: 1px solid #e2e8f0;
+  box-shadow: -10px 0 35px -5px rgba(15, 23, 42, 0.08);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.dark .drawer-surface {
+  background: #17181f;
+  color: #ededef;
+  border-left: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.42);
+}
+
+/* Capsule Pill Buttons (Black / White mainly, No blue) */
+.pill-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+
+.pill-btn-solid {
+  background: #0f172a;
+  color: #ffffff;
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.25);
+}
+.pill-btn-solid:hover {
+  background: #000000;
+  transform: translateY(-0.5px);
+  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.35);
+}
+.dark .pill-btn-solid {
+  background: #ededef;
+  color: #111216;
+  box-shadow: 0 4px 14px -4px rgba(255, 255, 255, 0.12);
+}
+.dark .pill-btn-solid:hover {
+  background: #ffffff;
+  box-shadow: 0 6px 20px -4px rgba(255, 255, 255, 0.2);
+}
+
+.pill-btn-glass {
+  background: #ffffff;
+  color: #1e293b;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.pill-btn-glass:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+  border-color: #94a3b8;
+  transform: translateY(-0.5px);
+}
+.dark .pill-btn-glass {
+  background: #1f2029;
+  color: #f4f4f5;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.dark .pill-btn-glass:hover {
+  background: #2b2d38;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.24);
+  transform: translateY(-0.5px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Segmented Control Pill Group (Black & White) */
+.pill-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.pill-segment-item {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+  color: var(--muted);
+  background: transparent;
+}
+.pill-segment-item:hover {
+  color: var(--fg);
+}
+.pill-segment-item.active {
+  background: var(--solid);
+  color: var(--on-solid);
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.4);
+}
+
+/* Status Chips (Green, Amber, Red - No Blue) */
+.chip-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.22);
+}
+
+.chip-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.22);
+}
+
+.chip-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.22);
+}
+
+/* ==========================================================================
+   GPU Hardware Acceleration & Dynamic Device Performance Rules
+   ========================================================================== */
+.gpu-accelerated {
+  transform: translate3d(0, 0, 0);
+  -webkit-transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  perspective: 1000px;
+  will-change: transform;
+}
+
+.gpu-smooth-transition {
+  transition-property: transform, opacity;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+
+/* Dynamic Power-Saver / Budget Mobile GPU Optimizations:
+   Reduces expensive multi-pass backdrop-filters to solid translucent fills
+   during transitions to ensure locked 60 FPS on mobile. */
+html[data-gpu-tier="power-saver"] .backdrop-blur-md,
+html[data-gpu-tier="power-saver"] .backdrop-blur-lg,
+html[data-gpu-tier="power-saver"] .backdrop-blur-xs {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-gpu-tier="power-saver"] .glass-box {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15) !important;
+}
+
+html[data-gpu-tier="power-saver"] .modal-surface {
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3) !important;
+}
+
+/* ==========================================================================
+   Iridescent Rainbow Loading Border for Route Navigation Buttons
+   ========================================================================== */
+@keyframes rainbow-border-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.rainbow-loading-pill {
+  position: relative;
+  isolation: isolate;
+  border-color: transparent !important;
+}
+
+.rainbow-loading-pill::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 9999px;
+  padding: 1.5px;
+  background: linear-gradient(
+    90deg,
+    #3b82f6,
+    #8b5cf6,
+    #ec4899,
+    #f59e0b,
+    #10b981,
+    #3b82f6
+  );
+  background-size: 250% 250%;
+  animation: rainbow-border-flow 1.8s linear infinite;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.rainbow-loading-pill::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    rgba(59, 130, 246, 0.28),
+    rgba(139, 92, 246, 0.28),
+    rgba(236, 72, 153, 0.28),
+    rgba(16, 185, 129, 0.28)
+  );
+  background-size: 250% 250%;
+  animation: rainbow-border-flow 1.8s linear infinite;
+  filter: blur(8px);
+  pointer-events: none;
+  z-index: -2;
+}
+
+/* ==========================================================================
+   Dedicated Print Isolation & Exact Ink Fidelity for Compliance Certificates
+   ========================================================================== */
+@page {
+  size: letter portrait;
+  margin: 0.4in;
+}
+
+@media print {
+  html.printing-certificate,
+  html.printing-certificate body {
+    background: #ffffff !important;
+    color: #09090b !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    scrollbar-gutter: auto !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Hide the underlying dashboard / portal / modals so only the certificate prints */
+  html.printing-certificate body > *:not(#printable-certificate-portal) {
+    display: none !important;
+  }
+
+  #printable-certificate-portal {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+    opacity: 1 !important;
+    transform: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #printable-certificate-portal * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #printable-certificate-portal > div {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  #printable-verification-certificate {
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #09090b !important;
+  }
+
+  /* Dedicated Print Isolation for Automated Report Generator Executive PDF */
+  html.printing-report,
+  html.printing-report body {
+    background: #ffffff !important;
+    color: #09090b !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    scrollbar-gutter: auto !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html.printing-report body > *:not(#printable-report-portal) {
+    display: none !important;
+  }
+
+  #printable-report-portal {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #09090b !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #printable-report-portal * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
