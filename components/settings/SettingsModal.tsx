@@ -47,6 +47,7 @@ import { EmojiInput } from "@/components/ui/EmojiInput";
 import { ActionButton, ActionButtonStatus } from "@/components/ui/ActionButton";
 import { HoldConfirmButton } from "@/components/ui/HoldConfirmButton";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { PWAInstallButton } from "@/components/pwa/PWAInstallButton";
 
 export interface DeliveryLogItem {
   id: string;
@@ -1099,13 +1100,14 @@ export function SettingsModal({
               </nav>
             </div>
 
-            {/* Bottom Controls of Sidebar: Support, Security Badge & Theme Switcher */}
+            {/* Bottom Controls of Sidebar: Support, Install App, Security Badge & Theme Switcher */}
             <div className="space-y-3 pt-5 border-t border-slate-200/80 dark:border-zinc-800/80 transition-colors duration-200">
-              {onOpenSupport && (
-                <div className="space-y-1.5">
-                  <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                    Support
-                  </div>
+              <div className="space-y-1.5">
+                <div className="px-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                  Workspace
+                </div>
+                <PWAInstallButton variant="settings-sidebar" />
+                {onOpenSupport && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1129,8 +1131,8 @@ export function SettingsModal({
                     </div>
                     <Bug className="w-4 h-4 text-slate-400 dark:text-zinc-500 group-hover:text-slate-700 dark:group-hover:text-zinc-200 transition-colors shrink-0" />
                   </button>
-                </div>
-              )}
+                )}
+              </div>
 
               {/* Admin Access Badge */}
               <div className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white dark:bg-[#1f2029] border border-slate-200 dark:border-zinc-800 text-[11px] text-slate-600 dark:text-zinc-300 font-medium shadow-2xs transition-all duration-200">
@@ -3300,12 +3302,13 @@ export function SettingsModal({
                 </div>
               )}
 
-              {/* Mobile / Tablet Support Row (visible on all Settings tabs) */}
-              {onOpenSupport && (
-                <div className="lg:hidden pt-4 border-t border-slate-200 dark:border-zinc-800/80 space-y-2">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                    Support
-                  </div>
+              {/* Mobile / Tablet Workspace & Support Rows (visible on all Settings tabs) */}
+              <div className="lg:hidden pt-4 border-t border-slate-200 dark:border-zinc-800/80 space-y-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                  Workspace
+                </div>
+                <PWAInstallButton variant="settings-mobile" />
+                {onOpenSupport && (
                   <button
                     type="button"
                     onClick={() => {
@@ -3329,8 +3332,8 @@ export function SettingsModal({
                     </div>
                     <Bug className="w-4 h-4 text-slate-400 dark:text-zinc-500 shrink-0" />
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
             {/* ========================================================= */}

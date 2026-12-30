@@ -1258,9 +1258,6 @@ export default function VendorCompliancePortal() {
               </Link>
             </Tooltip>
 
-            {/* Install App CTA (desktop/tablet; stays available even after prompt dismissal) */}
-            <PWAInstallButton variant="navbar" />
-
             {/* Settings Button (desktop/tablet) */}
             <Tooltip content="System Settings & Rules" shortcut="," side="bottom" className="hidden sm:inline-flex">
               <button

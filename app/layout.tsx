@@ -23,7 +23,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'Taldra',
+  title: 'Taldra AP — Vendor Compliance Ledger',
   description: 'Zero-touch inbound compliance verification and document extraction pipeline with Slack alerts.',
   appleWebApp: {
     capable: true,
@@ -38,13 +38,13 @@ export const metadata: Metadata = {
     apple: '/apple-touch-icon.png',
   },
   openGraph: {
-    title: 'Taldra',
+    title: 'Taldra AP — Vendor Compliance Ledger',
     description: 'Zero-touch inbound compliance verification and document extraction pipeline with Slack alerts.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Taldra',
+    title: 'Taldra AP — Vendor Compliance Ledger',
     description: 'Zero-touch inbound compliance verification and document extraction pipeline with Slack alerts.',
   },
 };
