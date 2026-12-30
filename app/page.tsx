@@ -41,6 +41,7 @@ import { INITIAL_VENDORS } from "@/lib/mockVendors";
 import { ComplianceTrendChart } from "@/components/ui/ComplianceTrendChart";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { PWAInstallButton } from "@/components/pwa/PWAInstallButton";
+import { recordAction } from "@/lib/actionTrail";
 import { KpiMetricsBar } from "@/components/kpi/KpiMetricsBar";
 import { LedgerToolbar } from "@/components/ledger/LedgerToolbar";
 import { VendorTable } from "@/components/ledger/VendorTable";
@@ -214,6 +215,55 @@ export default function VendorCompliancePortal() {
     () => vendors.find((v) => v.id === selectedDrawerVendorId) || null,
     [vendors, selectedDrawerVendorId]
   );
+
+  // Track recent non-sensitive UI actions for bug report context
+  const prevActionFlagsRef = useRef({
+    ingest: false,
+    settings: false,
+    simulator: false,
+    alerts: false,
+    shortcuts: false,
+    bulkNotice: false,
+    vendorDrawer: false,
+    docAudit: false,
+    noticeDraft: false,
+  });
+
+  useEffect(() => {
+    const nextFlags = {
+      ingest: showIngestModal,
+      settings: showSettingsModal,
+      simulator: showSimulatorDrawer,
+      alerts: showNotificationDrawer,
+      shortcuts: showShortcutsModal,
+      bulkNotice: showBulkNoticeModal,
+      vendorDrawer: Boolean(selectedDrawerVendorId),
+      docAudit: Boolean(viewingDoc && !isDocMinimized),
+      noticeDraft: Boolean(noticeVendor),
+    };
+    const prev = prevActionFlagsRef.current;
+    if (nextFlags.ingest && !prev.ingest) recordAction("Opened Ingest");
+    if (nextFlags.settings && !prev.settings) recordAction("Opened Settings");
+    if (nextFlags.simulator && !prev.simulator) recordAction("Opened Simulator");
+    if (nextFlags.alerts && !prev.alerts) recordAction("Opened Alerts");
+    if (nextFlags.shortcuts && !prev.shortcuts) recordAction("Opened Shortcuts");
+    if (nextFlags.bulkNotice && !prev.bulkNotice) recordAction("Opened Bulk Notice");
+    if (nextFlags.vendorDrawer && !prev.vendorDrawer) recordAction("Opened Vendor");
+    if (nextFlags.docAudit && !prev.docAudit) recordAction("Viewed Document");
+    if (nextFlags.noticeDraft && !prev.noticeDraft) recordAction("Drafted Notice");
+    prevActionFlagsRef.current = nextFlags;
+  }, [
+    showIngestModal,
+    showSettingsModal,
+    showSimulatorDrawer,
+    showNotificationDrawer,
+    showShortcutsModal,
+    showBulkNoticeModal,
+    selectedDrawerVendorId,
+    viewingDoc,
+    isDocMinimized,
+    noticeVendor,
+  ]);
 
   // Search input ref for instant keyboard shortcut focusing ('S' or '/')
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -1046,6 +1096,7 @@ export default function VendorCompliancePortal() {
     link.click();
     URL.revokeObjectURL(url);
     notify("CSV Export Complete", `Exported ${filteredVendors.length} records`, "success");
+    recordAction("Exported CSV");
   };
 
   // Global Keyboard Shortcuts Manager ('S' or '/' for search, 'I' for ingest, 'N' for notifications, '?' for help modal, etc.)
@@ -1183,6 +1234,7 @@ export default function VendorCompliancePortal() {
               <Link
                 href="/reports"
                 onClick={() => {
+                  recordAction("Opened Reports");
                   if (!isNavigatingToReports) {
                     setIsNavigatingToReports(true);
                   }
@@ -1752,6 +1804,7 @@ export default function VendorCompliancePortal() {
           <Link
             href="/reports"
             onClick={() => {
+              recordAction("Opened Reports");
               if (!isNavigatingToReports) setIsNavigatingToReports(true);
               setShowMobileMenu(false);
             }}
