@@ -193,6 +193,7 @@ export function VendorDetailDrawer({
 
   const { x: swipeX, swipeTouchHandlers } = useSwipeRightToClose({
     onClose,
+    isOpen,
     maxBreakpointPx: 1024,
     disabled: !isOpen || suppressEscape || isEditing,
   });

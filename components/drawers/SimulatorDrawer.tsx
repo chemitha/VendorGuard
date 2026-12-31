@@ -55,6 +55,7 @@ export function SimulatorDrawer({
 
   const { x: swipeX, swipeTouchHandlers } = useSwipeRightToClose({
     onClose,
+    isOpen,
     maxBreakpointPx: 1024,
     disabled: !isOpen,
   });

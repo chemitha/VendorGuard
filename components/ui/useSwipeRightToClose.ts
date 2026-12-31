@@ -1,11 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { animate, useMotionValue, useReducedMotion, type PanInfo } from "motion/react";
+import {
+  animate,
+  useMotionValue,
+  useReducedMotion,
+  type AnimationPlaybackControls,
+  type PanInfo,
+} from "motion/react";
 
 export interface UseSwipeRightToCloseOptions {
   /** Callback fired once the slide-out animation completes. */
   onClose: () => void;
+  /** Current open state so swipe offset stays pinned off-screen during exit animations and resets on reopen. */
+  isOpen?: boolean;
   /** Viewport max-width breakpoint where swipe-right is enabled (default 1024px). */
   maxBreakpointPx?: number;
   /** Disable gesture temporarily (e.g. when a nested dialog is open). */
@@ -22,6 +30,7 @@ export interface UseSwipeRightToCloseOptions {
  */
 export function useSwipeRightToClose({
   onClose,
+  isOpen,
   maxBreakpointPx = 1024,
   disabled = false,
   thresholdPx = 88,
@@ -30,7 +39,10 @@ export function useSwipeRightToClose({
   const x = useMotionValue(0);
   const shouldReduceMotion = useReducedMotion();
   const onCloseRef = useRef(onClose);
+  const isOpenRef = useRef(isOpen);
   const isDismissingRef = useRef(false);
+  const activeAnimRef = useRef<AnimationPlaybackControls | null>(null);
+  const dismissRunIdRef = useRef(0);
   const touchStartRef = useRef<{
     x: number;
     y: number;
@@ -48,6 +60,10 @@ export function useSwipeRightToClose({
   }, [onClose]);
 
   useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
     const mq = window.matchMedia(`(max-width: ${maxBreakpointPx - 1}px)`);
     const update = () => setIsSwipeEnabled(mq.matches);
@@ -56,11 +72,68 @@ export function useSwipeRightToClose({
     return () => mq.removeEventListener("change", update);
   }, [maxBreakpointPx]);
 
-  // Reset x offset whenever disabled flips or component mounts
   useEffect(() => {
-    isDismissingRef.current = false;
-    x.set(0);
-  }, [disabled, x]);
+    return () => {
+      dismissRunIdRef.current += 1;
+      activeAnimRef.current?.stop();
+    };
+  }, []);
+
+  // Reset x offset only when opening / becoming interactive again.
+  // Never snap back to 0 while a swipe-dismiss exit animation is finishing,
+  // otherwise the drawer flashes back on screen before AnimatePresence exits.
+  useEffect(() => {
+    if (isOpen === true || (isOpen === undefined && !disabled)) {
+      dismissRunIdRef.current += 1;
+      activeAnimRef.current?.stop();
+      activeAnimRef.current = null;
+      isDismissingRef.current = false;
+      x.set(0);
+    } else if (!isDismissingRef.current && !disabled) {
+      x.set(0);
+    }
+  }, [isOpen, disabled, x]);
+
+  const springBackToZero = () => {
+    activeAnimRef.current?.stop();
+    activeAnimRef.current = animate(x, 0, {
+      type: "spring",
+      stiffness: 420,
+      damping: 36,
+    });
+  };
+
+  const triggerDismissAnimation = () => {
+    isDismissingRef.current = true;
+    const runId = ++dismissRunIdRef.current;
+    const exitW = typeof window !== "undefined" ? window.innerWidth : 420;
+
+    const finalizeDismiss = () => {
+      if (dismissRunIdRef.current !== runId) return;
+      onCloseRef.current();
+      // If the caller intercepted close (e.g. unsaved changes confirmation dialog),
+      // bring the panel smoothly back into view so it is not stuck off-screen.
+      window.setTimeout(() => {
+        if (dismissRunIdRef.current === runId && isOpenRef.current === true) {
+          isDismissingRef.current = false;
+          springBackToZero();
+        }
+      }, 60);
+    };
+
+    if (shouldReduceMotion) {
+      finalizeDismiss();
+      return;
+    }
+
+    activeAnimRef.current?.stop();
+    const controls = animate(x, exitW, {
+      duration: 0.2,
+      ease: [0.32, 0.72, 0, 1],
+    });
+    activeAnimRef.current = controls;
+    void controls.then(finalizeDismiss);
+  };
 
   const shouldBlockTarget = (target: EventTarget | null): boolean => {
     if (!(target instanceof HTMLElement)) return false;
@@ -109,6 +182,7 @@ export function useSwipeRightToClose({
       }
 
       if (session.lockedAxis === "x") {
+        activeAnimRef.current?.stop();
         x.set(Math.max(0, dx));
       }
     },
@@ -121,30 +195,15 @@ export function useSwipeRightToClose({
       const finalDx = endTouch ? Math.max(0, endTouch.clientX - session.x) : currentX;
 
       if (finalDx >= thresholdPx || currentX >= thresholdPx) {
-        isDismissingRef.current = true;
-        const exitW = typeof window !== "undefined" ? window.innerWidth : 420;
-        if (shouldReduceMotion) {
-          onCloseRef.current();
-          return;
-        }
-        void animate(x, exitW, {
-          duration: 0.2,
-          ease: [0.32, 0.72, 0, 1],
-        }).then(() => {
-          onCloseRef.current();
-        });
+        triggerDismissAnimation();
       } else {
-        void animate(x, 0, {
-          type: "spring",
-          stiffness: 420,
-          damping: 36,
-        });
+        springBackToZero();
       }
     },
     onTouchCancel: () => {
       touchStartRef.current = null;
       if (!isDismissingRef.current) {
-        void animate(x, 0, { type: "spring", stiffness: 420, damping: 36 });
+        springBackToZero();
       }
     },
   };
@@ -153,20 +212,9 @@ export function useSwipeRightToClose({
   const handleSwipeDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     if (!isSwipeEnabled || disabled || isDismissingRef.current) return;
     if (info.offset.x > thresholdPx || info.velocity.x > velocityThreshold) {
-      isDismissingRef.current = true;
-      const exitW = typeof window !== "undefined" ? window.innerWidth : 420;
-      if (shouldReduceMotion) {
-        onCloseRef.current();
-        return;
-      }
-      void animate(x, exitW, {
-        duration: 0.2,
-        ease: [0.32, 0.72, 0, 1],
-      }).then(() => {
-        onCloseRef.current();
-      });
+      triggerDismissAnimation();
     } else {
-      void animate(x, 0, { type: "spring", stiffness: 420, damping: 36 });
+      springBackToZero();
     }
   };
 

@@ -105,6 +105,7 @@ export function NotificationDrawer({
 
   const { x: swipeX, swipeTouchHandlers } = useSwipeRightToClose({
     onClose,
+    isOpen,
     maxBreakpointPx: 1024,
     disabled: !isOpen,
   });

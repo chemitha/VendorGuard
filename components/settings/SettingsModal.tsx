@@ -469,6 +469,7 @@ export function SettingsModal({
 
   const { x: swipeX, swipeTouchHandlers } = useSwipeRightToClose({
     onClose: attemptClose,
+    isOpen,
     maxBreakpointPx: 1024,
     disabled:
       !isOpen ||
