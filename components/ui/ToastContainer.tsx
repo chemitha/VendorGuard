@@ -179,16 +179,20 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
   const [isFocusWithin, setIsFocusWithin] = useState(false);
   const [isTouchExpanded, setIsTouchExpanded] = useState(false);
   const [isGestureActive, setIsGestureActive] = useState(false);
+  const [scrimCooldown, setScrimCooldown] = useState(false);
   const [heights, setHeights] = useState<Record<string, number>>({});
   const shouldReduceMotion = useReducedMotion();
 
   const hasMultiple = stackToasts.length > 1;
   const isExpanded = isHovered || isFocusWithin || (isTouchExpanded && hasMultiple);
   const isGroupPaused = isHovered || isFocusWithin || isTouchExpanded || isGestureActive;
+  const isScrimInteractive = isExpanded || scrimCooldown;
 
   // Single continuous MotionValue driving every card + container height + action pills in lockstep.
   // 0 = collapsed stacked deck, 1 = expanded queue.
   const spread = useMotionValue(0);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const scrimTimerRef = useRef<number | null>(null);
   const activeSpreadAnimRef = useRef<AnimationPlaybackControls | null>(null);
   const lastDrivenTargetRef = useRef<number>(0);
   const dragStateRef = useRef<VerticalDragState | null>(null);
@@ -301,6 +305,9 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
   useEffect(() => {
     return () => {
       activeSpreadAnimRef.current?.stop();
+      if (scrimTimerRef.current !== null) {
+        window.clearTimeout(scrimTimerRef.current);
+      }
     };
   }, []);
 
@@ -336,6 +343,17 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
     },
     [spread, hasMultiple]
   );
+
+  const startScrimCooldown = useCallback(() => {
+    setScrimCooldown(true);
+    if (scrimTimerRef.current !== null) {
+      window.clearTimeout(scrimTimerRef.current);
+    }
+    scrimTimerRef.current = window.setTimeout(() => {
+      scrimTimerRef.current = null;
+      setScrimCooldown(false);
+    }, 340);
+  }, []);
 
   const handleVerticalDragEnd = useCallback(
     (dy: number, vy: number, cardId: string, cardIndex: number) => {
@@ -375,10 +393,24 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
           ? 1
           : 0;
 
+      if (target === 0) {
+        if (state.startSpread >= 0.5) {
+          startScrimCooldown();
+        }
+        if (
+          typeof document !== "undefined" &&
+          document.activeElement instanceof HTMLElement &&
+          containerRef.current?.contains(document.activeElement)
+        ) {
+          document.activeElement.blur();
+        }
+        setIsFocusWithin(false);
+      }
+
       animateSpreadTo(target, velNormalized);
       setIsTouchExpanded(target === 1);
     },
-    [spread, hasMultiple, animateSpreadTo, onDismiss]
+    [spread, hasMultiple, animateSpreadTo, onDismiss, startScrimCooldown]
   );
 
   const handleExpandTouch = useCallback(() => {
@@ -388,11 +420,65 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
   }, [hasMultiple, animateSpreadTo]);
 
   const handleCollapseTouch = useCallback(() => {
+    if (isExpanded || isTouchExpanded) {
+      startScrimCooldown();
+    }
+    if (
+      typeof document !== "undefined" &&
+      document.activeElement instanceof HTMLElement &&
+      containerRef.current?.contains(document.activeElement)
+    ) {
+      document.activeElement.blur();
+    }
+    setIsFocusWithin(false);
+    setIsHovered(false);
     animateSpreadTo(0, 0);
     setIsTouchExpanded(false);
-  }, [animateSpreadTo]);
+  }, [animateSpreadTo, isExpanded, isTouchExpanded, startScrimCooldown]);
+
+  const handleScrimPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (isExpanded || isTouchExpanded) {
+        handleCollapseTouch();
+      }
+    },
+    [handleCollapseTouch, isExpanded, isTouchExpanded]
+  );
+
+  const handleScrimBlock = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (isExpanded || isTouchExpanded) {
+        handleCollapseTouch();
+      }
+    },
+    [handleCollapseTouch, isExpanded, isTouchExpanded]
+  );
+
+  const handleScrimTouchBlock = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      e.stopPropagation();
+    },
+    []
+  );
+
+  const handleContainerEmptyPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (isDesktop || !isExpanded) return;
+      if (e.target !== e.currentTarget) return;
+      e.preventDefault();
+      e.stopPropagation();
+      handleCollapseTouch();
+    },
+    [isDesktop, isExpanded, handleCollapseTouch]
+  );
 
   const handleClearAll = useCallback(() => {
+    startScrimCooldown();
+    setIsFocusWithin(false);
     animateSpreadTo(0, 0);
     setIsTouchExpanded(false);
     if (onDismissAll) {
@@ -400,25 +486,31 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
     } else {
       stackToasts.forEach((t) => onDismiss(t.id));
     }
-  }, [animateSpreadTo, onDismissAll, onDismiss, stackToasts]);
+  }, [animateSpreadTo, onDismissAll, onDismiss, stackToasts, startScrimCooldown]);
 
   return (
     <>
-      {/* Subtle mobile backdrop dim synced live to drag spread; tap outside to collapse */}
+      {/* Subtle mobile backdrop dim synced live to drag spread; blocks all taps/clicks to content underneath */}
       {hasMultiple && (
         <motion.div
           aria-hidden="true"
-          onClick={handleCollapseTouch}
+          onPointerDown={handleScrimPointerDown}
+          onMouseDown={handleScrimBlock}
+          onTouchStart={handleScrimTouchBlock}
+          onTouchEnd={handleScrimTouchBlock}
+          onClick={handleScrimBlock}
           style={{ opacity: scrimOpacity }}
           className={cn(
-            "fixed inset-0 z-[69] bg-slate-950/20 dark:bg-black/45 backdrop-blur-[2px] sm:hidden",
-            isTouchExpanded ? "pointer-events-auto" : "pointer-events-none"
+            "fixed inset-0 z-[69] bg-slate-950/20 dark:bg-black/45 backdrop-blur-[2px] sm:hidden touch-none select-none",
+            isScrimInteractive ? "pointer-events-auto" : "pointer-events-none"
           )}
         />
       )}
       <div
+        ref={containerRef}
         aria-live="polite"
         aria-label="Notifications"
+        onPointerDown={handleContainerEmptyPointerDown}
         onPointerEnter={(e) => {
           if (e.pointerType === "mouse") setIsHovered(true);
         }}
@@ -439,6 +531,7 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
       <motion.div
         className="relative w-full"
         style={{ height: containerHeightMv }}
+        onPointerDown={handleContainerEmptyPointerDown}
       >
         <AnimatePresence initial={false}>
           {stackToasts.map((toast, index) => (
@@ -468,9 +561,13 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
 
       {/* Mobile controls locked to the exact same continuous spread MotionValue */}
       {hasMultiple && (
-        <div className="relative h-8 mt-2 sm:hidden">
+        <div
+          className="relative h-8 mt-2 sm:hidden"
+          onPointerDown={handleContainerEmptyPointerDown}
+        >
           <motion.div
             style={{ opacity: collapsedPillOpacity, y: collapsedPillY }}
+            onPointerDown={handleContainerEmptyPointerDown}
             className={cn(
               "absolute inset-0 flex items-center justify-center",
               isExpanded ? "pointer-events-none" : "pointer-events-auto"
@@ -489,6 +586,7 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
 
           <motion.div
             style={{ opacity: expandedPillOpacity, y: expandedPillY }}
+            onPointerDown={handleContainerEmptyPointerDown}
             className={cn(
               "absolute inset-0 flex items-center justify-center gap-2",
               isExpanded ? "pointer-events-auto" : "pointer-events-none"
