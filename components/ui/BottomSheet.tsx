@@ -109,6 +109,32 @@ export interface BottomSheetProps {
 
 const SKIRT_HEIGHT = 84;
 
+// Ref-counted body scroll lock so stacked/overlapping sheets never save and restore "hidden"
+let activeBodyScrollLocks = 0;
+let savedBodyOverflow = "";
+let savedBodyOverscroll = "";
+
+function acquireBodyScrollLock() {
+  if (typeof document === "undefined") return;
+  if (activeBodyScrollLocks === 0) {
+    savedBodyOverflow =
+      document.body.style.overflow === "hidden" ? "" : document.body.style.overflow;
+    savedBodyOverscroll = document.body.style.overscrollBehavior;
+  }
+  activeBodyScrollLocks += 1;
+  document.body.style.overflow = "hidden";
+  document.body.style.overscrollBehavior = "none";
+}
+
+function releaseBodyScrollLock() {
+  if (typeof document === "undefined") return;
+  activeBodyScrollLocks = Math.max(0, activeBodyScrollLocks - 1);
+  if (activeBodyScrollLocks === 0) {
+    document.body.style.overflow = savedBodyOverflow;
+    document.body.style.overscrollBehavior = savedBodyOverscroll;
+  }
+}
+
 /**
  * Responsive dialog primitive:
  * - Mobile (< 640px): slide-up bottom sheet with grabber & pull-down-to-close.
@@ -185,14 +211,10 @@ export function BottomSheet({
   // Lock body scroll while sheet is open
   useEffect(() => {
     if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    const prevOverscroll = document.body.style.overscrollBehavior;
-    document.body.style.overflow = "hidden";
-    document.body.style.overscrollBehavior = "none";
+    acquireBodyScrollLock();
 
     return () => {
-      document.body.style.overflow = prevOverflow;
-      document.body.style.overscrollBehavior = prevOverscroll;
+      releaseBodyScrollLock();
     };
   }, [open]);
 

@@ -426,7 +426,7 @@ export default function VendorCompliancePortal() {
       showShortcutsModal ||
       showMobileMenu ||
       selectedDrawerVendor ||
-      batchResults
+      (showBatchDrawer && Boolean(batchResults && batchResults.length > 0))
   );
 
   useEffect(() => {

@@ -117,17 +117,6 @@ export function IngestDocumentModal({
   const ingestTimeoutRef = useRef<number | null>(null);
   const ingestRunIdRef = useRef(0);
 
-  // Prevent background scrolling while modal is open
-  useEffect(() => {
-    if (isOpen) {
-      const originalOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
-      return () => {
-        document.body.style.overflow = originalOverflow;
-      };
-    }
-  }, [isOpen]);
-
   useEffect(() => {
     return () => {
       if (ingestTimeoutRef.current !== null) {
