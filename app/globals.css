@@ -84,6 +84,15 @@ body.dark ::selection {
   transform-origin: 0% 50%;
 }
 
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 /* Hide scrollbars while allowing touch/mouse drag scroll */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
