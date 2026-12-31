@@ -1,6 +1,15 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { ChevronDown, Check, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -27,19 +36,42 @@ export interface SmartDropdownProps<T extends string | number> {
   searchPlaceholder?: string;
 }
 
+const emptySubscribe = () => () => {};
+const EDGE_PAD_PX = 12;
+const MENU_GAP_PX = 6;
+const DEFAULT_MAX_MENU_HEIGHT = 280;
+const BASE_PORTAL_Z = 48; // Above page headers/toolbars (z-40), strictly below overlays/modals (z-50+)
+
+function getPortalZIndex(el: HTMLElement): number {
+  let maxZ = 0;
+  let cur: HTMLElement | null = el.parentElement;
+  while (cur && cur !== document.body) {
+    const cs = window.getComputedStyle(cur);
+    if (cs.position !== "static") {
+      const parsed = parseInt(cs.zIndex, 10);
+      if (Number.isFinite(parsed) && parsed > maxZ) {
+        maxZ = parsed;
+      }
+    }
+    cur = cur.parentElement;
+  }
+  // Keep main-page dropdowns below overlays/modals (z-50+),
+  // while allowing dropdowns opened *inside* a modal/drawer to sit cleanly above it.
+  return maxZ >= 50 ? maxZ + 1 : BASE_PORTAL_Z;
+}
+
 /**
  * SmartDropdown: Custom dropdown that mimics browser native <select> behavior:
- * - Calculates viewport space to open downwards (or upwards if constrained).
+ * - Portals to document.body so it escapes card/table overflow clipping.
+ * - Sits above page chrome/headers/toolbars while staying beneath modals & notification overlays.
+ * - Measures real menu width & viewport space to flip up/down, right-align near edges, and cap height cleanly.
  * - Allows scrolling inside the options popup list WITHOUT auto-closing.
- * - Auto-closes ONLY when scrolling outer windows/parents, clicking outside, or blurring.
- * - Supports Keyboard navigation (Arrow keys, Enter, Space, Escape, Type-ahead search).
- * - Auto-scrolls selected/highlighted option into view.
+ * - Auto-closes when scrolling outer windows/parents, clicking outside, resizing, or pressing Escape.
  */
 export function SmartDropdown<T extends string | number>({
   value,
   onChange,
   options,
-  isDarkMode = false,
   className,
   buttonClassName,
   menuClassName,
@@ -50,6 +82,11 @@ export function SmartDropdown<T extends string | number>({
   searchable = false,
   searchPlaceholder = "Search...",
 }: SmartDropdownProps<T>) {
+  const isMounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [highlightedIndex, setHighlightedIndex] = useState<number>(0);
@@ -72,57 +109,109 @@ export function SmartDropdown<T extends string | number>({
     style: React.CSSProperties;
   }>({
     placement: defaultPlacement,
-    style: { top: "calc(100% + 4px)", left: 0 },
+    style: { position: "fixed", zIndex: BASE_PORTAL_Z, visibility: "hidden" },
   });
 
-  const calculatePosition = useCallback(() => {
-    if (!containerRef.current) return;
-    const triggerRect = containerRef.current.getBoundingClientRect();
-    const viewportHeight = window.innerHeight;
-    const viewportWidth = window.innerWidth;
+  const calculatePosition = useCallback(
+    (measuredWidth?: number, optionCountOverride?: number) => {
+      const triggerEl = containerRef.current;
+      if (!triggerEl || typeof window === "undefined") return;
 
-    const estimatedMenuHeight = Math.min(options.length * 36 + 16, 260);
-    const estimatedMenuWidth = containerRef.current.clientWidth || 120;
+      const triggerRect = triggerEl.getBoundingClientRect();
+      const viewportHeight = window.innerHeight;
+      const viewportWidth = window.innerWidth;
 
-    const spaceBelow = viewportHeight - triggerRect.bottom;
-    const spaceAbove = triggerRect.top;
+      const count = optionCountOverride ?? options.length;
+      const estimatedMenuHeight = Math.min(
+        Math.max(1, count) * 34 + (searchable ? 48 : 0) + 12,
+        DEFAULT_MAX_MENU_HEIGHT
+      );
 
-    // Prefer "down" by default if there is enough space below.
-    let openUp = false;
-    if (defaultPlacement === "up") {
-      openUp = spaceAbove >= estimatedMenuHeight || spaceAbove > spaceBelow;
-    } else {
-      openUp = spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow;
-    }
+      const maxViewportWidth = Math.max(80, viewportWidth - EDGE_PAD_PX * 2);
+      const parsedMaxWidth =
+        typeof maxWidth === "number"
+          ? maxWidth
+          : maxWidth
+          ? parseFloat(maxWidth)
+          : maxViewportWidth;
+      const clampedMaxWidth = Math.max(
+        80,
+        Math.min(
+          maxViewportWidth,
+          Number.isFinite(parsedMaxWidth) ? parsedMaxWidth : maxViewportWidth
+        )
+      );
 
-    // Horizontal overflow protection
-    let leftOffset = 0;
-    if (triggerRect.left + estimatedMenuWidth > viewportWidth - 16) {
-      leftOffset = Math.min(0, viewportWidth - 16 - (triggerRect.left + estimatedMenuWidth));
-    }
-    if (triggerRect.left + leftOffset < 16) {
-      leftOffset = 16 - triggerRect.left;
-    }
+      const minMenuWidth = Math.min(clampedMaxWidth, Math.max(triggerRect.width, 92));
+      const widthForAlign = measuredWidth
+        ? Math.min(clampedMaxWidth, Math.max(minMenuWidth, measuredWidth))
+        : fullWidth
+        ? Math.min(clampedMaxWidth, triggerRect.width)
+        : minMenuWidth;
 
-    setPositionStyle({
-      placement: openUp ? "up" : "down",
-      style: {
-        position: "absolute",
-        ...(openUp
-          ? { bottom: "calc(100% + 6px)" }
-          : { top: "calc(100% + 6px)" }),
-        left: `${leftOffset}px`,
-        width: fullWidth ? "100%" : undefined,
-        minWidth: `${Math.max(triggerRect.width, 76)}px`,
-        maxWidth: maxWidth ? (typeof maxWidth === "number" ? `${maxWidth}px` : maxWidth) : undefined,
-      },
-    });
-  }, [options.length, defaultPlacement, fullWidth, maxWidth]);
+      const spaceBelow = Math.max(0, viewportHeight - triggerRect.bottom - EDGE_PAD_PX - MENU_GAP_PX);
+      const spaceAbove = Math.max(0, triggerRect.top - EDGE_PAD_PX - MENU_GAP_PX);
+
+      let openUp = false;
+      if (defaultPlacement === "up") {
+        openUp = spaceAbove >= estimatedMenuHeight || spaceAbove > spaceBelow;
+      } else {
+        openUp = spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow;
+      }
+
+      const availableVertical = openUp ? spaceAbove : spaceBelow;
+      const maxHeight = Math.max(84, Math.min(DEFAULT_MAX_MENU_HEIGHT, availableVertical));
+
+      // Align left edge to trigger by default; if that would overflow right edge,
+      // flip to align right edge cleanly with trigger right edge, then clamp to viewport.
+      let left: number;
+      if (triggerRect.left + widthForAlign <= viewportWidth - EDGE_PAD_PX) {
+        left = triggerRect.left;
+      } else if (triggerRect.right - widthForAlign >= EDGE_PAD_PX) {
+        left = triggerRect.right - widthForAlign;
+      } else {
+        left = viewportWidth - EDGE_PAD_PX - widthForAlign;
+      }
+      left = Math.max(EDGE_PAD_PX, Math.min(left, viewportWidth - EDGE_PAD_PX - widthForAlign));
+
+      const zIndex = getPortalZIndex(triggerEl);
+
+      setPositionStyle({
+        placement: openUp ? "up" : "down",
+        style: {
+          position: "fixed",
+          zIndex,
+          left: `${Math.round(left)}px`,
+          ...(openUp
+            ? { bottom: `${Math.round(viewportHeight - triggerRect.top + MENU_GAP_PX)}px` }
+            : { top: `${Math.round(triggerRect.bottom + MENU_GAP_PX)}px` }),
+          width: fullWidth ? `${Math.round(Math.min(clampedMaxWidth, triggerRect.width))}px` : undefined,
+          minWidth: `${Math.round(minMenuWidth)}px`,
+          maxWidth: `${Math.round(clampedMaxWidth)}px`,
+          maxHeight: `${Math.round(maxHeight)}px`,
+        },
+      });
+    },
+    [options.length, defaultPlacement, fullWidth, maxWidth, searchable]
+  );
+
+  // Re-measure actual rendered menu width before paint so wide option labels never overhang viewport edges
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const measureAndRefine = () => {
+      const menuEl = menuRef.current;
+      if (!menuEl) return;
+      const actualWidth = menuEl.getBoundingClientRect().width;
+      calculatePosition(actualWidth, filteredOptions.length);
+    };
+    const rafId = window.requestAnimationFrame(measureAndRefine);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isOpen, filteredOptions.length, calculatePosition]);
 
   const toggleOpen = () => {
     if (!isOpen) {
       setSearchQuery("");
-      calculatePosition();
+      calculatePosition(undefined, options.length);
       const selectedIdx = options.findIndex((o) => o.value === value);
       setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : 0);
     }
@@ -154,40 +243,35 @@ export function SmartDropdown<T extends string | number>({
 
   useEffect(() => {
     if (!isOpen) return;
-    calculatePosition();
 
-    // 1. SCROLLED OUTSIDE: Auto-close ONLY IF scroll target is outside the dropdown menu
+    // 1. SCROLLED OUTSIDE: Auto-close ONLY IF scroll target is outside the portaled menu
     const handleScrollOrWheel = (e: Event) => {
       const targetNode = e.target as Node | null;
       if (
         (menuRef.current && menuRef.current.contains(targetNode)) ||
         (containerRef.current && containerRef.current.contains(targetNode))
       ) {
-        // User is scrolling inside the dropdown options list or container - DO NOT CLOSE!
         return;
       }
       setIsOpen(false);
     };
 
     // 2. SWITCH TABS / WINDOWS
-    const handleWindowBlur = () => {
-      setIsOpen(false);
-    };
-
+    const handleWindowBlur = () => setIsOpen(false);
     const handleVisibilityChange = () => {
-      if (document.hidden) {
-        setIsOpen(false);
-      }
+      if (document.hidden) setIsOpen(false);
     };
 
-    // 3. CLICK / TOUCH OUTSIDE
+    // 3. CLICK / TOUCH OUTSIDE (checks both trigger container and portaled menu)
     const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node | null;
       if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
+        (containerRef.current && containerRef.current.contains(target)) ||
+        (menuRef.current && menuRef.current.contains(target))
       ) {
-        setIsOpen(false);
+        return;
       }
+      setIsOpen(false);
     };
 
     // 4. KEYBOARD NAVIGATION & TYPE-AHEAD SEARCH
@@ -225,7 +309,6 @@ export function SmartDropdown<T extends string | number>({
         return;
       }
 
-      // Type-Ahead Search (Letters / Numbers)
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (typeAheadTimerRef.current) clearTimeout(typeAheadTimerRef.current);
 
@@ -247,11 +330,9 @@ export function SmartDropdown<T extends string | number>({
     };
 
     // 5. WINDOW RESIZE
-    const handleResize = () => {
-      setIsOpen(false);
-    };
+    const handleResize = () => setIsOpen(false);
 
-    // 6. INTERSECTION OBSERVER: Close if container scrolls completely out of view
+    // 6. INTERSECTION OBSERVER: Close if trigger scrolls out of view
     let observer: IntersectionObserver | null = null;
     if (containerRef.current && typeof IntersectionObserver !== "undefined") {
       observer = new IntersectionObserver(
@@ -267,7 +348,6 @@ export function SmartDropdown<T extends string | number>({
       observer.observe(containerRef.current);
     }
 
-    // Attach listeners
     window.addEventListener("scroll", handleScrollOrWheel, { capture: true, passive: true });
     document.addEventListener("scroll", handleScrollOrWheel, { capture: true, passive: true });
     window.addEventListener("wheel", handleScrollOrWheel, { capture: true, passive: true });
@@ -293,16 +373,125 @@ export function SmartDropdown<T extends string | number>({
       document.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("resize", handleResize);
 
-      if (observer) {
-        observer.disconnect();
-      }
+      if (observer) observer.disconnect();
     };
-  }, [isOpen, calculatePosition, options, filteredOptions, highlightedIndex, onChange, searchable]);
+  }, [isOpen, options, filteredOptions, highlightedIndex, onChange, searchable]);
 
   // Ensure pressing Escape closes the open dropdown first before any parent modal/drawer
   useEscapeLayer(isOpen, () => setIsOpen(false), 90);
 
   const selected = options.find((o) => o.value === value) || options[0];
+
+  const menuContent = (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          ref={menuRef}
+          initial={{
+            opacity: 0,
+            y: positionStyle.placement === "up" ? 6 : -6,
+            scale: 0.96,
+          }}
+          animate={{
+            opacity: 1,
+            y: 0,
+            scale: 1,
+          }}
+          exit={{
+            opacity: 0,
+            y: positionStyle.placement === "up" ? 6 : -6,
+            scale: 0.96,
+          }}
+          transition={{ duration: 0.15, ease: "easeOut" }}
+          style={positionStyle.style}
+          role="listbox"
+          className={cn(
+            "rounded-xl border backdrop-blur-xl font-medium text-xs focus:outline-none flex flex-col overflow-hidden cursor-default select-none",
+            "bg-white/95 border-slate-200/90 text-slate-800 shadow-[0_12px_28px_-6px_rgba(15,23,42,0.14),0_4px_10px_-2px_rgba(15,23,42,0.06)]",
+            "dark:bg-[#16171d]/95 dark:border-zinc-800/90 dark:text-zinc-200 dark:shadow-[0_18px_38px_-6px_rgba(0,0,0,0.72),0_4px_12px_-2px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.08)]",
+            menuClassName
+          )}
+        >
+          {searchable && (
+            <div className="p-1.5 border-b border-slate-200/80 dark:border-zinc-800/80 bg-white/80 dark:bg-[#121318]/60 shrink-0">
+              <div className="relative flex items-center">
+                <Search className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute left-2.5 pointer-events-none" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setHighlightedIndex(0);
+                  }}
+                  placeholder={searchPlaceholder}
+                  aria-label={searchPlaceholder}
+                  className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 dark:border-zinc-700/80 bg-slate-50/80 dark:bg-zinc-900 text-xs font-sans text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-400 dark:focus:border-zinc-500 dark:focus:ring-zinc-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setHighlightedIndex(0);
+                      searchInputRef.current?.focus();
+                    }}
+                    aria-label="Clear search"
+                    className="absolute right-1.5 p-1 rounded-full text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-200 hover:bg-slate-200/70 dark:hover:bg-zinc-800 cursor-pointer transition-colors"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="p-1 overflow-y-auto flex-1">
+            {filteredOptions.length === 0 ? (
+              <div className="px-3 py-4 text-center text-[11px] font-sans text-slate-400 dark:text-zinc-500">
+                No matching options
+              </div>
+            ) : (
+              filteredOptions.map((opt, idx) => {
+                const isSelected = opt.value === value;
+                const isHighlighted = idx === highlightedIndex;
+
+                return (
+                  <button
+                    key={String(opt.value)}
+                    ref={(el) => {
+                      itemRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onMouseEnter={() => setHighlightedIndex(idx)}
+                    onClick={() => {
+                      onChange(opt.value);
+                      setIsOpen(false);
+                    }}
+                    className={cn(
+                      "flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg text-xs font-mono transition-colors text-left cursor-pointer my-0.5",
+                      isSelected
+                        ? "bg-slate-100 text-slate-900 dark:bg-zinc-800/90 dark:text-white font-semibold"
+                        : isHighlighted
+                        ? "bg-slate-100/70 text-slate-900 dark:bg-zinc-800/60 dark:text-zinc-100"
+                        : "text-slate-700 hover:bg-slate-50 hover:text-slate-900 dark:text-zinc-300 dark:hover:bg-zinc-800/50 dark:hover:text-white"
+                    )}
+                  >
+                    <span className="tabular-nums truncate">{opt.label}</span>
+                    {isSelected && (
+                      <Check className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 shrink-0 ml-1.5" />
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
 
   return (
     <div
@@ -354,117 +543,9 @@ export function SmartDropdown<T extends string | number>({
         />
       </button>
 
-      {/* Floating Animated Menu with Native Scrollability & Space Detection */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            ref={menuRef}
-            initial={{
-              opacity: 0,
-              y: positionStyle.placement === "up" ? 6 : -6,
-              scale: 0.95,
-            }}
-            animate={{
-              opacity: 1,
-              y: 0,
-              scale: 1,
-            }}
-            exit={{
-              opacity: 0,
-              y: positionStyle.placement === "up" ? 6 : -6,
-              scale: 0.95,
-            }}
-            transition={{ duration: 0.16, ease: "easeOut" }}
-            style={positionStyle.style}
-            role="listbox"
-            className={cn(
-              "z-50 rounded-xl border shadow-2xl backdrop-blur-xl font-medium text-xs focus:outline-none min-w-[120px] max-h-[280px] flex flex-col overflow-hidden cursor-default select-none",
-              "bg-white/95 border-slate-200 text-slate-800 shadow-slate-300/60 dark:bg-[#16171d]/95 dark:border-zinc-800/90 dark:text-zinc-200 dark:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.1)]",
-              menuClassName
-            )}
-          >
-            {searchable && (
-              <div className="p-1.5 border-b border-slate-200/80 dark:border-zinc-800/80 bg-white/80 dark:bg-[#121318]/60 shrink-0">
-                <div className="relative flex items-center">
-                  <Search className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute left-2.5 pointer-events-none" />
-                  <input
-                    ref={searchInputRef}
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setHighlightedIndex(0);
-                    }}
-                    placeholder={searchPlaceholder}
-                    aria-label={searchPlaceholder}
-                    className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 dark:border-zinc-700/80 bg-slate-50/80 dark:bg-zinc-900 text-xs font-sans text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-400 dark:focus:border-zinc-500 dark:focus:ring-zinc-500 transition-colors"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery("");
-                        setHighlightedIndex(0);
-                        searchInputRef.current?.focus();
-                      }}
-                      aria-label="Clear search"
-                      className="absolute right-1.5 p-1 rounded-full text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-200 hover:bg-slate-200/70 dark:hover:bg-zinc-800 cursor-pointer transition-colors"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div className="p-1 overflow-y-auto flex-1">
-              {filteredOptions.length === 0 ? (
-                <div className="px-3 py-4 text-center text-[11px] font-sans text-slate-400 dark:text-zinc-500">
-                  No matching options
-                </div>
-              ) : (
-                filteredOptions.map((opt, idx) => {
-                  const isSelected = opt.value === value;
-                  const isHighlighted = idx === highlightedIndex;
-
-                  return (
-                    <button
-                      key={String(opt.value)}
-                      ref={(el) => {
-                        itemRefs.current[idx] = el;
-                      }}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      onMouseEnter={() => setHighlightedIndex(idx)}
-                      onClick={() => {
-                        onChange(opt.value);
-                        setIsOpen(false);
-                      }}
-                      className={cn(
-                        "flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg text-xs font-mono transition-colors text-left cursor-pointer my-0.5",
-                        isSelected
-                          ? "bg-slate-100 text-slate-900 dark:bg-zinc-800/90 dark:text-white font-semibold"
-                          : isHighlighted
-                          ? "bg-slate-100/70 text-slate-900 dark:bg-zinc-800/60 dark:text-zinc-100"
-                          : "text-slate-700 hover:bg-slate-50 hover:text-slate-900 dark:text-zinc-300 dark:hover:bg-zinc-800/50 dark:hover:text-white"
-                      )}
-                    >
-                      <span className="tabular-nums truncate">{opt.label}</span>
-                      {isSelected && (
-                        <Check className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 shrink-0 ml-1.5" />
-                      )}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {isMounted ? createPortal(menuContent, document.body) : null}
     </div>
   );
 }
 
 export default SmartDropdown;
-
