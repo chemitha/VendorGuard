@@ -1,6 +1,16 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   animate,
   AnimatePresence,
@@ -10,7 +20,64 @@ import {
   useReducedMotion,
   type PanInfo,
 } from "motion/react";
+import { consumeOverlayHistoryOnNavigation, useEscapeLayer } from "@/lib/escapeStack";
 import { cn } from "@/lib/utils";
+
+/**
+ * Global dismissal intent for actions inside a drawer/sheet:
+ * - "instant": Close the sheet immediately, then run the action (e.g. local modals, toggles, theme switch).
+ * - "await": Keep the sheet open with pending lock until an async action or route change completes.
+ * - "keep": Run the action without closing the sheet (e.g. inline filters, copy actions, accordions).
+ *
+ * Unrelated incoming notifications/toasts never subscribe to or close a sheet.
+ */
+export type SheetActionMode = "instant" | "await" | "keep";
+
+export interface SheetActionOptions {
+  /** Optional identifier exposed via `pendingActionId` while an "await" action runs. */
+  id?: string;
+  /** Set true for route transitions so the overlay history guard is consumed and state stays pending until unmount or timeout. */
+  navigates?: boolean;
+  /** Safety unlock timeout in ms for "await" actions (defaults to 12000ms). */
+  timeoutMs?: number;
+  onError?: (error: unknown) => void;
+  onTimeout?: () => void;
+}
+
+export interface SheetActionContextValue {
+  /** True while an "await" action is in flight inside this sheet. */
+  isPending: boolean;
+  /** Identifier of the active "await" action, or null when idle. */
+  pendingActionId: string | null;
+  runAction: (
+    mode: SheetActionMode,
+    action: () => void | Promise<unknown>,
+    options?: SheetActionOptions
+  ) => void;
+}
+
+const DEFAULT_SHEET_ACTION_CONTEXT: SheetActionContextValue = {
+  isPending: false,
+  pendingActionId: null,
+  runAction: (_mode, action, options) => {
+    if (options?.navigates) {
+      consumeOverlayHistoryOnNavigation();
+    }
+    void action();
+  },
+};
+
+const SheetActionContext = createContext<SheetActionContextValue>(
+  DEFAULT_SHEET_ACTION_CONTEXT
+);
+
+/**
+ * Consumes the enclosing BottomSheet's shared action-dismissal contract.
+ * Safe outside a BottomSheet (runs the action directly).
+ */
+export function useSheetAction(): SheetActionContextValue {
+  return useContext(SheetActionContext);
+}
 
 export interface BottomSheetProps {
   open: boolean;
@@ -41,69 +108,6 @@ export interface BottomSheetProps {
 }
 
 const SKIRT_HEIGHT = 84;
-
-// Shared sheet history stack so closing one BottomSheet while opening another
-// never triggers a stale async `window.history.back()` popstate that immediately closes the new sheet.
-interface SheetStackEntry {
-  id: number;
-  onClose: () => void;
-}
-
-let nextSheetId = 1;
-const activeSheetStack: SheetStackEntry[] = [];
-let hasSheetHistoryGuard = false;
-let pendingProgrammaticBacks = 0;
-let popstateListenerAttached = false;
-
-function ensureSheetPopstateListener() {
-  if (popstateListenerAttached || typeof window === "undefined") return;
-  popstateListenerAttached = true;
-  window.addEventListener("popstate", () => {
-    if (pendingProgrammaticBacks > 0) {
-      pendingProgrammaticBacks -= 1;
-      return;
-    }
-    if (activeSheetStack.length === 0) {
-      hasSheetHistoryGuard = false;
-      return;
-    }
-    const top = activeSheetStack.pop()!;
-    hasSheetHistoryGuard = false;
-    if (activeSheetStack.length > 0) {
-      window.history.pushState({ ...(window.history.state ?? {}), __bottomSheet: true }, "");
-      hasSheetHistoryGuard = true;
-    }
-    top.onClose();
-  });
-}
-
-function registerSheetInStack(onClose: () => void): number {
-  const id = nextSheetId++;
-  activeSheetStack.push({ id, onClose });
-  if (typeof window !== "undefined") {
-    ensureSheetPopstateListener();
-    if (!hasSheetHistoryGuard) {
-      window.history.pushState({ ...(window.history.state ?? {}), __bottomSheet: true }, "");
-      hasSheetHistoryGuard = true;
-    }
-  }
-  return id;
-}
-
-function unregisterSheetFromStack(id: number) {
-  const idx = activeSheetStack.findIndex((entry) => entry.id === id);
-  if (idx !== -1) {
-    activeSheetStack.splice(idx, 1);
-  }
-  // Defer history.back() so a sibling BottomSheet opening in the same commit can claim the guard
-  queueMicrotask(() => {
-    if (activeSheetStack.length === 0 && hasSheetHistoryGuard && typeof window !== "undefined") {
-      hasSheetHistoryGuard = false;
-      pendingProgrammaticBacks += 1;
-      window.history.back();
-    }
-  });
-}
 
 /**
  * Responsive dialog primitive:
@@ -175,7 +179,10 @@ export function BottomSheet({
     return () => controls.stop();
   }, [open, isDesktop, y, shouldReduceMotion]);
 
-  // Register browser-back history guard and scroll lock while open
+  // Participate in the unified Escape & Back-button overlay stack
+  useEscapeLayer(open, onClose, 50);
+
+  // Lock body scroll while sheet is open
   useEffect(() => {
     if (!open) return;
     const prevOverflow = document.body.style.overflow;
@@ -183,17 +190,124 @@ export function BottomSheet({
     document.body.style.overflow = "hidden";
     document.body.style.overscrollBehavior = "none";
 
-    const sheetId = registerSheetInStack(() => onCloseRef.current());
-
     return () => {
       document.body.style.overflow = prevOverflow;
       document.body.style.overscrollBehavior = prevOverscroll;
-      unregisterSheetFromStack(sheetId);
     };
   }, [open]);
 
+  const [pendingActionId, setPendingActionId] = useState<string | null>(null);
+  const pendingTimeoutRef = useRef<number | null>(null);
+  const pendingCallbacksRef = useRef<{ onTimeout?: () => void }>({});
+  const mountedRef = useRef(true);
+  const isPending = pendingActionId !== null;
+  const effectiveDisableDrag = disableDrag || isPending;
+
+  const clearPendingState = useCallback(() => {
+    if (pendingTimeoutRef.current !== null) {
+      window.clearTimeout(pendingTimeoutRef.current);
+      pendingTimeoutRef.current = null;
+    }
+    pendingCallbacksRef.current = {};
+    if (mountedRef.current) {
+      setPendingActionId(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (pendingTimeoutRef.current !== null) {
+        window.clearTimeout(pendingTimeoutRef.current);
+        pendingTimeoutRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open && pendingActionId !== null) {
+      clearPendingState();
+    }
+  }, [open, pendingActionId, clearPendingState]);
+
+  const runAction = useCallback(
+    (
+      mode: SheetActionMode,
+      action: () => void | Promise<unknown>,
+      options?: SheetActionOptions
+    ) => {
+      if (mode === "keep") {
+        if (options?.navigates) {
+          consumeOverlayHistoryOnNavigation();
+        }
+        void action();
+        return;
+      }
+
+      if (mode === "instant") {
+        if (pendingActionId !== null) return;
+        clearPendingState();
+        if (options?.navigates) {
+          consumeOverlayHistoryOnNavigation();
+        }
+        onCloseRef.current();
+        void action();
+        return;
+      }
+
+      // mode === "await": keep sheet open, lock drag/backdrop/double-tap until complete or timeout
+      if (pendingActionId !== null) return;
+      const actionId = options?.id ?? "__sheet_action__";
+      const timeoutMs = options?.timeoutMs ?? 12000;
+      setPendingActionId(actionId);
+      pendingCallbacksRef.current = { onTimeout: options?.onTimeout };
+
+      if (options?.navigates) {
+        consumeOverlayHistoryOnNavigation();
+      }
+
+      pendingTimeoutRef.current = window.setTimeout(() => {
+        const onTimeout = pendingCallbacksRef.current.onTimeout;
+        clearPendingState();
+        onTimeout?.();
+      }, timeoutMs);
+
+      try {
+        const result = action();
+        if (options?.navigates) {
+          // Next.js router.push() returns void synchronously; stay pending until route unmounts or timeout fires.
+          return;
+        }
+        Promise.resolve(result).then(
+          () => {
+            clearPendingState();
+            onCloseRef.current();
+          },
+          (err) => {
+            clearPendingState();
+            options?.onError?.(err);
+          }
+        );
+      } catch (err) {
+        clearPendingState();
+        options?.onError?.(err);
+      }
+    },
+    [pendingActionId, clearPendingState]
+  );
+
+  const sheetActionValue = useMemo<SheetActionContextValue>(
+    () => ({
+      isPending,
+      pendingActionId,
+      runAction,
+    }),
+    [isPending, pendingActionId, runAction]
+  );
+
   const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (disableDrag || isDesktop) return;
+    if (effectiveDisableDrag || isDesktop) return;
     if (info.offset.y > 65 || info.velocity.y > 280) {
       closingFromDragRef.current = true;
       const targetY = typeof window !== "undefined" ? window.innerHeight : 700;
@@ -210,7 +324,7 @@ export function BottomSheet({
 
   // Start drag from non-interactive areas, or from scrollable areas only when they don't overflow
   const handleSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isDesktop || disableDrag) return;
+    if (isDesktop || effectiveDisableDrag) return;
     const target = e.target as HTMLElement | null;
     if (
       target?.closest(
@@ -250,19 +364,19 @@ export function BottomSheet({
                 : { duration: 0.22, ease: [0.32, 0.72, 0, 1] }
           }
           onPointerDown={(e) => {
-            if (isDesktop || disableDrag || e.target !== e.currentTarget) return;
+            if (isDesktop || effectiveDisableDrag || e.target !== e.currentTarget) return;
             overlayDownYRef.current = e.clientY;
             overlayDraggedRef.current = false;
             dragControls.start(e);
           }}
           onPointerMove={(e) => {
-            if (isDesktop || disableDrag) return;
+            if (isDesktop || effectiveDisableDrag) return;
             if (Math.abs(e.clientY - overlayDownYRef.current) > 6) {
               overlayDraggedRef.current = true;
             }
           }}
           onClick={(e) => {
-            if (e.target === e.currentTarget && !overlayDraggedRef.current) {
+            if (e.target === e.currentTarget && !overlayDraggedRef.current && !isPending) {
               onClose();
             }
             overlayDraggedRef.current = false;
@@ -326,7 +440,7 @@ export function BottomSheet({
                 ? { duration: shouldReduceMotion ? 0.12 : 0.18, ease: [0.22, 1, 0.36, 1] }
                 : undefined
             }
-            drag={isDesktop || disableDrag ? false : "y"}
+            drag={isDesktop || effectiveDisableDrag ? false : "y"}
             dragControls={dragControls}
             dragListener={false}
             dragConstraints={{ top: 0 }}
@@ -362,7 +476,7 @@ export function BottomSheet({
             {showGrabber && (
               <div
                 onPointerDown={(e) => {
-                  if (!isDesktop && !disableDrag) dragControls.start(e);
+                  if (!isDesktop && !effectiveDisableDrag) dragControls.start(e);
                 }}
                 title="Pull down to close"
                 className={
@@ -381,7 +495,9 @@ export function BottomSheet({
                 />
               </div>
             )}
-            {children}
+            <SheetActionContext.Provider value={sheetActionValue}>
+              {children}
+            </SheetActionContext.Provider>
           </motion.div>
         </motion.div>
       )}

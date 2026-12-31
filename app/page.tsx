@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
+import { consumeOverlayHistoryOnNavigation } from "@/lib/escapeStack";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ShieldCheck,
@@ -67,7 +69,7 @@ import { SimulatorDrawer } from "@/components/drawers/SimulatorDrawer";
 import { NotificationDrawer } from "@/components/drawers/NotificationDrawer";
 import { VendorDetailDrawer } from "@/components/drawers/VendorDetailDrawer";
 import { ToastContainer, enqueueCappedToast } from "@/components/ui/ToastContainer";
-import { BottomSheet } from "@/components/ui/BottomSheet";
+import { BottomSheet, useSheetAction } from "@/components/ui/BottomSheet";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 
 let notifSeq = 0;
@@ -112,7 +114,130 @@ const COMPLIANCE_STATUS_RANK: Record<ComplianceStatus, number> = {
   VERIFIED: 6,
 };
 
+interface MobileMenuContentProps {
+  companyName: string;
+  isDarkMode: boolean;
+  isNavigatingToReports: boolean;
+  onOpenReports: () => void;
+  onReportsTimeout: () => void;
+  onOpenSettings: () => void;
+  onToggleTheme: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  onOpenShortcuts: () => void;
+  onOpenSupport: () => void;
+}
+
+function MobileMenuContent({
+  companyName,
+  isDarkMode,
+  isNavigatingToReports,
+  onOpenReports,
+  onReportsTimeout,
+  onOpenSettings,
+  onToggleTheme,
+  onOpenShortcuts,
+  onOpenSupport,
+}: MobileMenuContentProps) {
+  const { isPending, pendingActionId, runAction } = useSheetAction();
+  const reportsPending = isNavigatingToReports || pendingActionId === "reports";
+
+  return (
+    <div className="px-4 pb-5 pt-2 space-y-2">
+      <div className="px-1 pb-1 flex items-center justify-between border-b border-slate-200 dark:border-zinc-800">
+        <div>
+          <p className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+            {companyName || "Acme Logistics Inc."}
+          </p>
+          <p className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">
+            Taldra Navigation
+          </p>
+        </div>
+      </div>
+
+      <Link
+        href="/reports"
+        onClick={(e) => {
+          e.preventDefault();
+          runAction("await", onOpenReports, {
+            id: "reports",
+            navigates: true,
+            onTimeout: onReportsTimeout,
+          });
+        }}
+        aria-busy={reportsPending}
+        className={cn(
+          "w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center gap-3 text-sm font-medium text-slate-900 dark:text-zinc-100 transition-colors",
+          reportsPending && "rainbow-loading-pill pointer-events-none"
+        )}
+      >
+        {reportsPending ? (
+          <Loader2 className="w-4 h-4 animate-spin text-slate-700 dark:text-zinc-200 shrink-0" />
+        ) : (
+          <FileBarChart2 className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0" />
+        )}
+        <span className="flex-1 text-left">
+          {reportsPending ? "Opening Reports..." : "Automated Reports"}
+        </span>
+      </Link>
+
+      <button
+        type="button"
+        disabled={isPending}
+        onClick={() => runAction("instant", onOpenSettings)}
+        className="w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:pointer-events-none flex items-center gap-3 text-sm font-medium text-slate-900 dark:text-zinc-100 cursor-pointer transition-colors"
+      >
+        <Settings className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0" />
+        <span className="flex-1 text-left">System Settings &amp; Rules</span>
+      </button>
+
+      <button
+        type="button"
+        disabled={isPending}
+        onClick={(e) => {
+          const coords = { clientX: e.clientX, clientY: e.clientY };
+          runAction("instant", () =>
+            onToggleTheme({ ...e, ...coords } as React.MouseEvent<HTMLButtonElement>)
+          );
+        }}
+        className="w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:pointer-events-none flex items-center gap-3 text-sm font-medium text-slate-900 dark:text-zinc-100 cursor-pointer transition-colors"
+      >
+        <Sun className="w-4 h-4 hidden dark:block text-amber-400 shrink-0" />
+        <Moon className="w-4 h-4 block dark:hidden text-slate-600 shrink-0" />
+        <span className="flex-1 text-left">
+          {isDarkMode ? "Switch to Light Theme" : "Switch to Dark Theme"}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        disabled={isPending}
+        onClick={() => runAction("instant", onOpenShortcuts)}
+        className="w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:pointer-events-none flex items-center gap-3 text-sm font-medium text-slate-900 dark:text-zinc-100 cursor-pointer transition-colors"
+      >
+        <Keyboard className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0" />
+        <span className="flex-1 text-left">Keyboard Shortcuts</span>
+      </button>
+
+      <PWAInstallButton
+        variant="menu"
+        className={isPending ? "opacity-50 pointer-events-none" : undefined}
+        onBeforeAction={() => runAction("instant", () => {})}
+      />
+
+      <button
+        type="button"
+        disabled={isPending}
+        onClick={() => runAction("instant", onOpenSupport)}
+        className="w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:pointer-events-none flex items-center gap-3 text-sm font-medium text-slate-900 dark:text-zinc-100 cursor-pointer transition-colors"
+      >
+        <Bug className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0" />
+        <span className="flex-1 text-left">Submit bug / Report issue</span>
+      </button>
+    </div>
+  );
+}
+
 export default function VendorCompliancePortal() {
+  const router = useRouter();
   const isClient = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -1234,6 +1359,7 @@ export default function VendorCompliancePortal() {
               <Link
                 href="/reports"
                 onClick={() => {
+                  consumeOverlayHistoryOnNavigation();
                   recordAction("Opened Reports");
                   if (!isNavigatingToReports) {
                     setIsNavigatingToReports(true);
@@ -1786,98 +1912,24 @@ export default function VendorCompliancePortal() {
         maxWidthClass="sm:max-w-sm"
         zIndexClass="z-50"
       >
-        <div className="px-4 pb-5 pt-2 space-y-2">
-          <div className="px-1 pb-1 flex items-center justify-between border-b border-slate-200 dark:border-zinc-800">
-            <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
-                {appSettings.companyName || "Acme Logistics Inc."}
-              </p>
-              <p className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">
-                Taldra Navigation
-              </p>
-            </div>
-          </div>
-
-          <Link
-            href="/reports"
-            onClick={() => {
-              recordAction("Opened Reports");
-              if (!isNavigatingToReports) setIsNavigatingToReports(true);
-              setShowMobileMenu(false);
-            }}
-            aria-busy={isNavigatingToReports}
-            className={cn(
-              "w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center gap-3 text-sm font-medium text-slate-900 dark:text-zinc-100 transition-colors",
-              isNavigatingToReports && "rainbow-loading-pill pointer-events-none"
-            )}
-          >
-            {isNavigatingToReports ? (
-              <Loader2 className="w-4 h-4 animate-spin text-slate-700 dark:text-zinc-200 shrink-0" />
-            ) : (
-              <FileBarChart2 className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0" />
-            )}
-            <span className="flex-1 text-left">
-              {isNavigatingToReports ? "Opening Reports..." : "Automated Reports"}
-            </span>
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => {
-              setShowMobileMenu(false);
-              setShowSettingsModal(true);
-            }}
-            className="w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center gap-3 text-sm font-medium text-slate-900 dark:text-zinc-100 cursor-pointer transition-colors"
-          >
-            <Settings className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0" />
-            <span className="flex-1 text-left">System Settings &amp; Rules</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              toggleTheme(!isDarkMode, e);
-              setShowMobileMenu(false);
-            }}
-            className="w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center gap-3 text-sm font-medium text-slate-900 dark:text-zinc-100 cursor-pointer transition-colors"
-          >
-            <Sun className="w-4 h-4 hidden dark:block text-amber-400 shrink-0" />
-            <Moon className="w-4 h-4 block dark:hidden text-slate-600 shrink-0" />
-            <span className="flex-1 text-left">
-              {isDarkMode ? "Switch to Light Theme" : "Switch to Dark Theme"}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setShowMobileMenu(false);
-              setShowShortcutsModal(true);
-            }}
-            className="w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center gap-3 text-sm font-medium text-slate-900 dark:text-zinc-100 cursor-pointer transition-colors"
-          >
-            <Keyboard className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0" />
-            <span className="flex-1 text-left">Keyboard Shortcuts</span>
-          </button>
-
-          <PWAInstallButton
-            variant="menu"
-            onBeforeAction={() => setShowMobileMenu(false)}
-          />
-
-          <button
-            type="button"
-            onClick={() => {
-              setShowMobileMenu(false);
-              setSupportContext("Vendor Ledger");
-              setShowSupportModal(true);
-            }}
-            className="w-full px-3.5 py-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/80 hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center gap-3 text-sm font-medium text-slate-900 dark:text-zinc-100 cursor-pointer transition-colors"
-          >
-            <Bug className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0" />
-            <span className="flex-1 text-left">Submit bug / Report issue</span>
-          </button>
-        </div>
+        <MobileMenuContent
+          companyName={appSettings.companyName}
+          isDarkMode={isDarkMode}
+          isNavigatingToReports={isNavigatingToReports}
+          onOpenReports={() => {
+            recordAction("Opened Reports");
+            if (!isNavigatingToReports) setIsNavigatingToReports(true);
+            router.push("/reports");
+          }}
+          onReportsTimeout={() => setIsNavigatingToReports(false)}
+          onOpenSettings={() => setShowSettingsModal(true)}
+          onToggleTheme={(e) => toggleTheme(!isDarkMode, e)}
+          onOpenShortcuts={() => setShowShortcutsModal(true)}
+          onOpenSupport={() => {
+            setSupportContext("Vendor Ledger");
+            setShowSupportModal(true);
+          }}
+        />
       </BottomSheet>
 
       {/* Floating Obsidian Toast Notifications */}

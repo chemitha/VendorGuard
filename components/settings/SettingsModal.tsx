@@ -38,6 +38,7 @@ import {
   Unlink,
   RotateCcw,
   Bug,
+  Layers,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEscapeLayer } from "@/lib/escapeStack";
@@ -48,6 +49,7 @@ import { ActionButton, ActionButtonStatus } from "@/components/ui/ActionButton";
 import { HoldConfirmButton } from "@/components/ui/HoldConfirmButton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { PWAInstallButton } from "@/components/pwa/PWAInstallButton";
+import { PlansAndTiersTab } from "./PlansAndTiersTab";
 
 export interface DeliveryLogItem {
   id: string;
@@ -289,7 +291,7 @@ export function SettingsModal({
   onOpenSupport,
   isSupportOpen = false,
 }: SettingsModalProps) {
-  const [activeTab, setActiveTab] = useState<"alerts" | "rules" | "inbound">("alerts");
+  const [activeTab, setActiveTab] = useState<"alerts" | "rules" | "inbound" | "plans">("alerts");
   const tabContentRef = useRef<HTMLDivElement>(null);
   const [aliasCopied, setAliasCopied] = useState(false);
   const [payloadCopied, setPayloadCopied] = useState(false);
@@ -1098,6 +1100,33 @@ export function SettingsModal({
                     <span className="truncate">Inbound Mail Routing</span>
                   </div>
                 </button>
+
+                {/* 4. Plans & Tiers */}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("plans")}
+                  className={cn(
+                    "w-full flex items-center justify-between px-3.5 py-2.5 rounded-full text-xs font-medium transition-all duration-200 ease-in-out cursor-pointer",
+                    activeTab === "plans"
+                      ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950 shadow-xs font-semibold"
+                      : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-200/60 dark:hover:bg-zinc-800/70"
+                  )}
+                >
+                  <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                    <Layers className="w-4 h-4 shrink-0" />
+                    <span className="truncate">Plans & Tiers</span>
+                  </div>
+                  <span
+                    className={cn(
+                      "px-1.5 py-0.5 rounded-full text-[9px] font-mono font-semibold uppercase tracking-wide shrink-0 ml-1.5 transition-colors duration-200",
+                      activeTab === "plans"
+                        ? "bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-950"
+                        : "bg-slate-200 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400"
+                    )}
+                  >
+                    Mock
+                  </span>
+                </button>
               </nav>
             </div>
 
@@ -1117,6 +1146,8 @@ export function SettingsModal({
                           ? "Alert Channels"
                           : activeTab === "rules"
                           ? "Compliance Rules"
+                          : activeTab === "plans"
+                          ? "Plans & Tiers"
                           : "Inbound Mail Routing";
                       onOpenSupport(`Settings / ${tabLabel}`);
                     }}
@@ -1220,11 +1251,11 @@ export function SettingsModal({
               </div>
             </div>
 
-            {/* Elevated 3-Column Pill Segmented Tabs (Zero clipping or scroll arrows on mobile) */}
+            {/* Elevated 4-Column Pill Segmented Tabs (Zero clipping or scroll arrows on mobile) */}
             <div
               role="tablist"
               aria-label="Settings sections"
-              className="grid grid-cols-3 gap-1 p-1 rounded-full bg-slate-100/90 dark:bg-[#111216] border border-slate-200/80 dark:border-zinc-800/80 w-full transition-colors duration-200"
+              className="grid grid-cols-4 gap-1 p-1 rounded-full bg-slate-100/90 dark:bg-[#111216] border border-slate-200/80 dark:border-zinc-800/80 w-full transition-colors duration-200"
             >
               <button
                 type="button"
@@ -1232,17 +1263,16 @@ export function SettingsModal({
                 aria-selected={activeTab === "alerts"}
                 onClick={() => setActiveTab("alerts")}
                 className={cn(
-                  "flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all duration-200 ease-in-out cursor-pointer min-w-0",
+                  "flex items-center justify-center gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all duration-200 ease-in-out cursor-pointer min-w-0",
                   activeTab === "alerts"
                     ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950 shadow-2xs"
                     : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
                 )}
               >
-                <span className="sm:hidden truncate">Channels</span>
-                <span className="hidden sm:inline truncate">Alert Channels</span>
+                <span className="truncate">Channels</span>
                 <span
                   className={cn(
-                    "px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold leading-none transition-colors duration-200 shrink-0",
+                    "hidden sm:inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold leading-none transition-colors duration-200 shrink-0",
                     activeTab === "alerts"
                       ? "bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-950"
                       : "bg-slate-200 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400"
@@ -1258,14 +1288,13 @@ export function SettingsModal({
                 aria-selected={activeTab === "rules"}
                 onClick={() => setActiveTab("rules")}
                 className={cn(
-                  "flex items-center justify-center px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all duration-200 ease-in-out cursor-pointer min-w-0",
+                  "flex items-center justify-center px-1.5 sm:px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all duration-200 ease-in-out cursor-pointer min-w-0",
                   activeTab === "rules"
                     ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950 shadow-2xs"
                     : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
                 )}
               >
-                <span className="sm:hidden truncate">Rules</span>
-                <span className="hidden sm:inline truncate">Compliance Rules</span>
+                <span className="truncate">Rules</span>
               </button>
 
               <button
@@ -1274,14 +1303,28 @@ export function SettingsModal({
                 aria-selected={activeTab === "inbound"}
                 onClick={() => setActiveTab("inbound")}
                 className={cn(
-                  "flex items-center justify-center px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all duration-200 ease-in-out cursor-pointer min-w-0",
+                  "flex items-center justify-center px-1.5 sm:px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all duration-200 ease-in-out cursor-pointer min-w-0",
                   activeTab === "inbound"
                     ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950 shadow-2xs"
                     : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
                 )}
               >
-                <span className="sm:hidden truncate">Inbound</span>
-                <span className="hidden sm:inline truncate">Inbound Routing</span>
+                <span className="truncate">Inbound</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "plans"}
+                onClick={() => setActiveTab("plans")}
+                className={cn(
+                  "flex items-center justify-center px-1.5 sm:px-2.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all duration-200 ease-in-out cursor-pointer min-w-0",
+                  activeTab === "plans"
+                    ? "bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-950 shadow-2xs"
+                    : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                )}
+              >
+                <span className="truncate">Plans</span>
               </button>
             </div>
           </div>
@@ -1298,6 +1341,8 @@ export function SettingsModal({
                     ? "Connected Alert Channels"
                     : activeTab === "rules"
                     ? "Compliance Rules & Guardrails"
+                    : activeTab === "plans"
+                    ? "Plans & Tiers"
                     : "Inbound Mail Routing"}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 transition-colors duration-200">
@@ -1305,6 +1350,8 @@ export function SettingsModal({
                     ? "Manage where automated compliance alerts, hold notices, and audit escalations are sent."
                     : activeTab === "rules"
                     ? "Configure minimum COI coverage thresholds, renewal notice windows, and payment hold triggers."
+                    : activeTab === "plans"
+                    ? "Preview module entitlements across Taldra deployment modes (mock display — no locks enforced)."
                     : "Forward vendor insurance and tax documents to your dedicated automated intake address."}
                 </p>
               </div>
@@ -3303,6 +3350,11 @@ export function SettingsModal({
                 </div>
               )}
 
+              {/* ========================================================= */}
+              {/* TAB 4: PLANS & TIERS (MOCK DISPLAY) */}
+              {/* ========================================================= */}
+              {activeTab === "plans" && <PlansAndTiersTab />}
+
               {/* Mobile / Tablet Workspace & Support Rows (visible on all Settings tabs) */}
               <div className="lg:hidden pt-4 border-t border-slate-200 dark:border-zinc-800/80 space-y-2">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
@@ -3318,10 +3370,12 @@ export function SettingsModal({
                           ? "Alert Channels"
                           : activeTab === "rules"
                           ? "Compliance Rules"
+                          : activeTab === "plans"
+                          ? "Plans & Tiers"
                           : "Inbound Mail Routing";
                       onOpenSupport(`Settings / ${tabLabel}`);
                     }}
-                    className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full bg-slate-50/70 dark:bg-[#1f2029] border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-[#2b2d38] text-left transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-50/70 dark:bg-[#1f2029] border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-[#2b2d38] text-left transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
@@ -3331,7 +3385,9 @@ export function SettingsModal({
                         Report an issue with this app
                       </div>
                     </div>
-                    <Bug className="w-4 h-4 text-slate-400 dark:text-zinc-500 shrink-0" />
+                    <span className="w-8 h-8 rounded-full flex items-center justify-center bg-slate-200/70 dark:bg-zinc-800/90 text-slate-600 dark:text-zinc-300 shrink-0">
+                      <Bug className="w-4 h-4" />
+                    </span>
                   </button>
                 )}
               </div>

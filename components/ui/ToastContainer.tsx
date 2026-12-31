@@ -197,9 +197,11 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
   const lastDrivenTargetRef = useRef<number>(0);
   const dragStateRef = useRef<VerticalDragState | null>(null);
 
-  // Sync MotionValues for container height interpolation without React re-renders
-  const collapsedHeightMv = useMotionValue(0);
-  const expandedHeightMv = useMotionValue(0);
+  // Sync MotionValue for container height interpolation without stale array useTransform subscriptions
+  const collapsedHeightRef = useRef(0);
+  const expandedHeightRef = useRef(0);
+  const activeHeightAnimRef = useRef<AnimationPlaybackControls | null>(null);
+  const containerHeightMv = useMotionValue(0);
   const spanMv = useMotionValue(160);
 
   // Collapse touch expansion once stack drops back to 0 or 1
@@ -240,19 +242,8 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
   const expandedHeight = stackToasts.length > 0 ? Math.max(frontHeight, offsets.totalHeight) : 0;
   const gestureSpanPx = Math.max(120, Math.min(280, Math.max(0, expandedHeight - collapsedHeight) || 140));
 
-  useLayoutEffect(() => {
-    collapsedHeightMv.set(collapsedHeight);
-    expandedHeightMv.set(expandedHeight);
-    spanMv.set(gestureSpanPx);
-  }, [collapsedHeight, expandedHeight, gestureSpanPx, collapsedHeightMv, expandedHeightMv, spanMv]);
-
-  // Synchronized container height so mobile pills stay 100% locked to card motion
-  const containerHeightMv = useTransform(
-    [spread, collapsedHeightMv, expandedHeightMv],
-    (values) => {
-      const s = values[0] as number;
-      const collapsed = values[1] as number;
-      const expanded = values[2] as number;
+  const computeContainerHeight = useCallback(
+    (s: number, collapsed: number, expanded: number) => {
       if (expanded <= 0) return 0;
       if (s <= 0) {
         return Math.max(0, collapsed + rubberBand(s * 90, 26) * 0.45);
@@ -261,8 +252,65 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
         return expanded + rubberBand((s - 1) * 90, 34) * 0.55;
       }
       return collapsed + (expanded - collapsed) * s;
-    }
+    },
+    []
   );
+
+  // Keep container height (and mobile Show less / Clear all buttons) synchronized with spread & stack size changes
+  useEffect(() => {
+    return spread.on("change", (s) => {
+      activeHeightAnimRef.current?.stop();
+      activeHeightAnimRef.current = null;
+      containerHeightMv.set(
+        computeContainerHeight(s, collapsedHeightRef.current, expandedHeightRef.current)
+      );
+    });
+  }, [spread, containerHeightMv, computeContainerHeight]);
+
+  useLayoutEffect(() => {
+    collapsedHeightRef.current = collapsedHeight;
+    expandedHeightRef.current = expandedHeight;
+    spanMv.set(gestureSpanPx);
+
+    const target = computeContainerHeight(spread.get(), collapsedHeight, expandedHeight);
+    activeHeightAnimRef.current?.stop();
+    activeHeightAnimRef.current = null;
+
+    if (
+      expandedHeight <= 0 ||
+      containerHeightMv.get() === 0 ||
+      shouldReduceMotion ||
+      dragStateRef.current ||
+      activeSpreadAnimRef.current
+    ) {
+      containerHeightMv.set(target);
+      return;
+    }
+
+    if (Math.abs(containerHeightMv.get() - target) < 0.5) {
+      containerHeightMv.set(target);
+      return;
+    }
+
+    activeHeightAnimRef.current = animate(containerHeightMv, target, {
+      type: "spring",
+      stiffness: 390,
+      damping: 36,
+      mass: 0.85,
+      onComplete: () => {
+        activeHeightAnimRef.current = null;
+      },
+    });
+  }, [
+    collapsedHeight,
+    expandedHeight,
+    gestureSpanPx,
+    spanMv,
+    spread,
+    containerHeightMv,
+    computeContainerHeight,
+    shouldReduceMotion,
+  ]);
 
   // Cross-fade collapsed/expanded mobile controls & backdrop dim on the exact same continuous spread curve
   const collapsedPillOpacity = useTransform(spread, [0, 0.35], [1, 0]);
@@ -305,6 +353,7 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
   useEffect(() => {
     return () => {
       activeSpreadAnimRef.current?.stop();
+      activeHeightAnimRef.current?.stop();
       if (scrimTimerRef.current !== null) {
         window.clearTimeout(scrimTimerRef.current);
       }
