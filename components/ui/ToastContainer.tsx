@@ -681,68 +681,119 @@ function ToastItem({
   const springSpread = useSpring(spread, springConfig);
   const localSpread = shouldReduceMotion || index === 0 ? spread : springSpread;
 
-  // Store numeric layout props in MotionValues so GPU transforms never close over stale values
-  const expandedOffsetMv = useMotionValue(expandedOffset);
-  const indexMv = useMotionValue(index);
-  const dirMv = useMotionValue(isDesktop ? -1 : 1);
+  // Explicit MotionValues driven BOTH by live `spread` scrubbing and by index/offset promotions
+  // (avoids stale useTransform array subscriptions when cards shift from index 2 -> 1 -> 0).
+  const initialDir = isDesktop ? -1 : 1;
+  const queueY = useMotionValue(
+    Math.min(index, COLLAPSED_DECK_DEPTH - 1) * PEEK_OFFSET_PX * initialDir
+  );
+  const queueScale = useMotionValue(
+    Math.max(0.84, 1 - Math.min(index, COLLAPSED_DECK_DEPTH) * PEEK_SCALE_STEP)
+  );
+  const queueOpacity = useMotionValue(
+    index >= COLLAPSED_DECK_DEPTH ? 0 : Math.max(0.56, 1 - index * 0.16)
+  );
 
-  useLayoutEffect(() => {
-    expandedOffsetMv.set(expandedOffset);
-    indexMv.set(index);
-    dirMv.set(isDesktop ? -1 : 1);
-  }, [expandedOffset, index, isDesktop, expandedOffsetMv, indexMv, dirMv]);
+  const promoAnimsRef = useRef<AnimationPlaybackControls[]>([]);
 
-  // Continuous queue transform (y, scale, opacity)
-  const queueY = useTransform(
-    [localSpread, expandedOffsetMv, indexMv, dirMv, spanMv],
-    (values) => {
-      const s = values[0] as number;
-      const expY = values[1] as number;
-      const idx = values[2] as number;
-      const dir = values[3] as number;
-      const span = values[4] as number;
+  useEffect(() => {
+    const dir = isDesktop ? -1 : 1;
 
+    const computePose = (s: number) => {
+      const span = spanMv.get();
       const clamped = Math.max(0, Math.min(1, s));
-      const collapsedY = Math.min(idx, COLLAPSED_DECK_DEPTH - 1) * PEEK_OFFSET_PX * dir;
-      const targetExpandedY = expY * dir;
-      const baseY = collapsedY + (targetExpandedY - collapsedY) * clamped;
+
+      const collapsedY = Math.min(index, COLLAPSED_DECK_DEPTH - 1) * PEEK_OFFSET_PX * dir;
+      const targetExpandedY = expandedOffset * dir;
+      let y = collapsedY + (targetExpandedY - collapsedY) * clamped;
 
       // Rubber-band tug when over-pulling upward on collapsed stack
       if (s < 0) {
         const pull = rubberBand(s * span * 0.9, 54);
-        const weight = idx === 0 ? 1 : Math.max(0.18, 0.58 / (idx + 0.5));
-        return baseY + pull * weight;
-      }
-      // Subtle accordion stretch when over-pulling downward past fully expanded
-      if (s > 1) {
+        const weight = index === 0 ? 1 : Math.max(0.18, 0.58 / (index + 0.5));
+        y += pull * weight;
+      } else if (s > 1) {
+        // Subtle accordion stretch when over-pulling downward past fully expanded
         const stretch = rubberBand((s - 1) * span * 0.65, 44);
-        const weight = idx === 0 ? 0.08 : 0.14 + idx * 0.16;
-        return baseY + stretch * weight * dir;
+        const weight = index === 0 ? 0.08 : 0.14 + index * 0.16;
+        y += stretch * weight * dir;
       }
-      return baseY;
-    }
-  );
 
-  const queueScale = useTransform([localSpread, indexMv], (values) => {
-    const s = values[0] as number;
-    const idx = values[1] as number;
-    const clamped = Math.max(0, Math.min(1, s));
-    const collapsedScale = Math.max(0.84, 1 - Math.min(idx, COLLAPSED_DECK_DEPTH) * PEEK_SCALE_STEP);
-    return collapsedScale + (1 - collapsedScale) * clamped;
-  });
+      const collapsedScale = Math.max(
+        0.84,
+        1 - Math.min(index, COLLAPSED_DECK_DEPTH) * PEEK_SCALE_STEP
+      );
+      const scale = collapsedScale + (1 - collapsedScale) * clamped;
 
-  const queueOpacity = useTransform([localSpread, indexMv], (values) => {
-    const s = values[0] as number;
-    const idx = values[1] as number;
-    const clamped = Math.max(0, Math.min(1, s));
-    const collapsedOpacity =
-      idx >= COLLAPSED_DECK_DEPTH ? 0 : Math.max(0.56, 1 - idx * 0.16);
-    if (idx >= COLLAPSED_DECK_DEPTH) {
-      const reveal = Math.max(0, Math.min(1, (clamped - 0.12) / 0.55));
-      return reveal;
+      const collapsedOpacity =
+        index >= COLLAPSED_DECK_DEPTH ? 0 : Math.max(0.56, 1 - index * 0.16);
+      const opacity =
+        index >= COLLAPSED_DECK_DEPTH
+          ? Math.max(0, Math.min(1, (clamped - 0.12) / 0.55))
+          : collapsedOpacity + (1 - collapsedOpacity) * clamped;
+
+      return { y, scale, opacity };
+    };
+
+    const stopPromos = () => {
+      if (promoAnimsRef.current.length > 0) {
+        promoAnimsRef.current.forEach((a) => a.stop());
+        promoAnimsRef.current = [];
+      }
+    };
+
+    const applyImmediate = (s: number) => {
+      stopPromos();
+      const p = computePose(s);
+      queueY.set(p.y);
+      queueScale.set(p.scale);
+      queueOpacity.set(p.opacity);
+    };
+
+    // Smoothly spring to the new slot whenever index/offset changes (e.g. card ahead dismissed)
+    stopPromos();
+    const target = computePose(localSpread.get());
+    if (shouldReduceMotion) {
+      queueY.jump(target.y);
+      queueScale.jump(target.scale);
+      queueOpacity.jump(target.opacity);
+    } else {
+      const spring = { type: "spring" as const, stiffness: 420, damping: 36, mass: 0.85 };
+      const anims: AnimationPlaybackControls[] = [];
+      if (Math.abs(queueY.get() - target.y) > 0.25) {
+        anims.push(animate(queueY, target.y, spring));
+      } else {
+        queueY.set(target.y);
+      }
+      if (Math.abs(queueScale.get() - target.scale) > 0.002) {
+        anims.push(animate(queueScale, target.scale, spring));
+      } else {
+        queueScale.set(target.scale);
+      }
+      if (Math.abs(queueOpacity.get() - target.opacity) > 0.005) {
+        anims.push(animate(queueOpacity, target.opacity, spring));
+      } else {
+        queueOpacity.set(target.opacity);
+      }
+      promoAnimsRef.current = anims;
     }
-    return collapsedOpacity + (1 - collapsedOpacity) * clamped;
-  });
+
+    const unsubscribe = localSpread.on("change", applyImmediate);
+    return () => {
+      unsubscribe();
+      stopPromos();
+    };
+  }, [
+    localSpread,
+    index,
+    expandedOffset,
+    isDesktop,
+    spanMv,
+    shouldReduceMotion,
+    queueY,
+    queueScale,
+    queueOpacity,
+  ]);
 
   // Independent horizontal swipe-to-dismiss MotionValues
   const cardX = useMotionValue(0);
@@ -1020,8 +1071,8 @@ function ToastItem({
         className={cn(
           "relative overflow-hidden rounded-2xl px-3.5 py-2.5 sm:p-4 border select-none will-change-transform",
           "backdrop-blur-2xl backdrop-saturate-150",
-          "bg-white/75 text-slate-900 shadow-[0_14px_40px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.85)]",
-          "dark:bg-zinc-900/75 dark:text-zinc-100 dark:shadow-[0_18px_48px_rgba(0,0,0,0.55),0_4px_12px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.14)]",
+          "bg-white/80 text-slate-900 shadow-[0_14px_40px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.85)]",
+          "dark:bg-zinc-900/80 dark:text-zinc-100 dark:shadow-[0_18px_48px_rgba(0,0,0,0.55),0_4px_12px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.14)]",
           isError
             ? "border-rose-400/70 dark:border-rose-500/50"
             : "border-slate-900/10 dark:border-white/15"
