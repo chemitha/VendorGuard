@@ -140,6 +140,13 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
 
   const isExpanded = isHovered || isFocusWithin || (isTouchExpanded && stackToasts.length > 1);
   const hasMultiple = stackToasts.length > 1;
+  const [prevExpanded, setPrevExpanded] = useState(isExpanded);
+  const [staggerMode, setStaggerMode] = useState<"expand" | "collapse" | null>(null);
+
+  if (isExpanded !== prevExpanded) {
+    setPrevExpanded(isExpanded);
+    setStaggerMode(isExpanded ? "expand" : "collapse");
+  }
 
   // Collapse touch expansion once stack drops back to 0 or 1
   useEffect(() => {
@@ -149,6 +156,13 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
     }
   }, [stackToasts.length, isTouchExpanded]);
 
+  // Clear stagger mode shortly after expand/collapse settles so normal enters/exits stay snappy
+  useEffect(() => {
+    if (!staggerMode) return;
+    const id = window.setTimeout(() => setStaggerMode(null), 320);
+    return () => window.clearTimeout(id);
+  }, [staggerMode, isExpanded]);
+
   const handleMeasureHeight = useCallback((id: string, height: number) => {
     setHeights((prev) => {
       if (prev[id] && Math.abs(prev[id] - height) < 1) return prev;
@@ -156,7 +170,10 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
     });
   }, []);
 
-  // Precompute vertical offsets from the bottom for every card in the fanned stack
+  // Precompute vertical offsets:
+  // - Desktop: latest at bottom (y=0), older cards fan upward.
+  // - Mobile collapsed: latest at top (y=0), older cards peek beneath.
+  // - Mobile expanded: oldest at top (y=0), latest rolls down to the bottom.
   const offsets = useMemo(() => {
     const map: Record<string, number> = {};
     let running = 0;
@@ -165,7 +182,20 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
       map[t.id] = running;
       running += (heights[t.id] ?? 80) + STACK_GAP_PX;
     }
-    return { map, totalHeight: Math.max(0, running - STACK_GAP_PX) };
+
+    const mobileExpandedMap: Record<string, number> = {};
+    let mobileRunning = 0;
+    for (let i = stackToasts.length - 1; i >= 0; i--) {
+      const t = stackToasts[i];
+      mobileExpandedMap[t.id] = mobileRunning;
+      mobileRunning += (heights[t.id] ?? 80) + STACK_GAP_PX;
+    }
+
+    return {
+      map,
+      mobileExpandedMap,
+      totalHeight: Math.max(0, running - STACK_GAP_PX),
+    };
   }, [stackToasts, heights]);
 
   const frontHeight = stackToasts[0] ? heights[stackToasts[0].id] ?? 80 : 0;
@@ -203,10 +233,13 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
           {stackToasts.map((toast, index) => {
             const isFront = index === 0;
             const collapsedHidden = !isExpanded && index >= COLLAPSED_DECK_DEPTH;
-            const offsetAmount = isExpanded
-              ? offsets.map[toast.id] ?? 0
-              : Math.min(index, COLLAPSED_DECK_DEPTH - 1) * PEEK_OFFSET_PX;
-            const targetY = isDesktop ? -offsetAmount : offsetAmount;
+            const targetY = isExpanded
+              ? isDesktop
+                ? -(offsets.map[toast.id] ?? 0)
+                : offsets.mobileExpandedMap[toast.id] ?? 0
+              : (isDesktop ? -1 : 1) *
+                Math.min(index, COLLAPSED_DECK_DEPTH - 1) *
+                PEEK_OFFSET_PX;
             const targetScale = isExpanded
               ? 1
               : Math.max(0.84, 1 - Math.min(index, COLLAPSED_DECK_DEPTH) * PEEK_SCALE_STEP);
@@ -215,6 +248,11 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
               : isExpanded
               ? 1
               : Math.max(0.55, 1 - index * 0.16);
+            // Mobile roll wave: index 0 (latest) leads both down-to-bottom expand and bottom-to-top collapse
+            const staggerDelay =
+              !isDesktop && !shouldReduceMotion && staggerMode
+                ? index * (staggerMode === "collapse" ? 0.045 : 0.035)
+                : 0;
 
             return (
               <ToastItem
@@ -229,6 +267,7 @@ export function ToastContainer({ toasts, onDismiss, onDismissAll }: ToastContain
                 targetY={targetY}
                 targetScale={targetScale}
                 targetOpacity={targetOpacity}
+                staggerDelay={staggerDelay}
                 shouldReduceMotion={Boolean(shouldReduceMotion)}
                 onDismiss={onDismiss}
                 onMeasureHeight={handleMeasureHeight}
@@ -322,6 +361,7 @@ interface ToastItemProps {
   targetY: number;
   targetScale: number;
   targetOpacity: number;
+  staggerDelay: number;
   shouldReduceMotion: boolean;
   onDismiss: (id: string) => void;
   onMeasureHeight: (id: string, height: number) => void;
@@ -340,6 +380,7 @@ function ToastItem({
   targetY,
   targetScale,
   targetOpacity,
+  staggerDelay,
   shouldReduceMotion,
   onDismiss,
   onMeasureHeight,
@@ -481,6 +522,7 @@ function ToastItem({
               stiffness: 380,
               damping: 32,
               mass: 0.85,
+              delay: staggerDelay,
             }
       }
       style={{
@@ -494,7 +536,9 @@ function ToastItem({
       dragElastic={{
         left: isDesktop ? 0.55 : 0.4,
         right: 0.45,
-        top: isDesktop ? 0.05 : 0.55,
+        // While expanded on mobile, keep upward drag gently dampened so the swiped card
+        // does not detach ahead of the bottom-to-top collapse wave.
+        top: isDesktop ? 0.05 : isStackExpanded ? 0.14 : 0.55,
         bottom: !isDesktop && totalCount > 1 && !isStackExpanded ? 0.55 : 0.06,
       }}
       onDragStart={() => {
