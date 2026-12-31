@@ -68,6 +68,10 @@ import { SupportBugModal } from "@/components/modals/SupportBugModal";
 import { SimulatorDrawer } from "@/components/drawers/SimulatorDrawer";
 import { NotificationDrawer } from "@/components/drawers/NotificationDrawer";
 import { VendorDetailDrawer } from "@/components/drawers/VendorDetailDrawer";
+import {
+  BatchResultsDrawer,
+  type BatchResultFilter,
+} from "@/components/drawers/BatchResultsDrawer";
 import { ToastContainer, enqueueCappedToast } from "@/components/ui/ToastContainer";
 import { BottomSheet, useSheetAction } from "@/components/ui/BottomSheet";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
@@ -311,6 +315,8 @@ export default function VendorCompliancePortal() {
   const [showBulkNoticeModal, setShowBulkNoticeModal] = useState(false);
   const [emailNoticeBody, setEmailNoticeBody] = useState("");
   const [batchResults, setBatchResults] = useState<BatchScannedResult[] | null>(null);
+  const [showBatchDrawer, setShowBatchDrawer] = useState(false);
+  const [batchDrawerFilter, setBatchDrawerFilter] = useState<BatchResultFilter>("all");
   const [showIngestModal, setShowIngestModal] = useState(false);
   const [stagedIngestDocs, setStagedIngestDocs] = useState<StagedDocument[]>([]);
   const [isDashboardDragActive, setIsDashboardDragActive] = useState(false);
@@ -1024,24 +1030,30 @@ export default function VendorCompliancePortal() {
   };
 
   // Upload handler
-  const handleUploadFiles = async (files: File[] | FileList) => {
+  const handleUploadFiles = async (files: File[] | FileList, signal?: AbortSignal) => {
     setIsLoadingVendors(true);
     const fileList = Array.from(files);
     const results: BatchScannedResult[] = [];
 
     for (const file of fileList) {
+      if (signal?.aborted) break;
       try {
         const formData = new FormData();
         formData.append("file", file, file.name);
         const res = await fetch("/api/extract-doc", {
           method: "POST",
           body: formData,
+          signal,
         });
+        if (signal?.aborted) break;
         if (res.ok) {
           const json = await res.json();
           results.push(json);
         }
-      } catch {
+      } catch (err) {
+        if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+          break;
+        }
         results.push({
           fileName: file.name,
           vendorName: "Manual Audit Required",
@@ -1060,8 +1072,30 @@ export default function VendorCompliancePortal() {
       }
     }
 
+    if (signal?.aborted) {
+      setIsLoadingVendors(false);
+      notify("Ingestion Cancelled", "Stopped processing remaining files", "info");
+      return;
+    }
+
+    const failedCount = results.filter((r) => r.status !== "VERIFIED").length;
+    const passedCount = results.length - failedCount;
     setBatchResults(results);
-    notify("Batch Processing Complete", `Extracted ${results.length} inbound compliance files`, "success");
+    if (failedCount > 0) {
+      setBatchDrawerFilter("all");
+      setShowBatchDrawer(true);
+      notify(
+        "Batch Review Required",
+        `${passedCount} passed · ${failedCount} failed or incomplete`,
+        "warning"
+      );
+    } else {
+      notify(
+        "Batch Processing Complete",
+        `Verified ${results.length} inbound compliance ${results.length === 1 ? "file" : "files"}`,
+        "success"
+      );
+    }
     setIsLoadingVendors(false);
   };
 
@@ -1197,6 +1231,7 @@ export default function VendorCompliancePortal() {
       setPageSize(10);
       setSelectedVendorIds(new Set());
       setBatchResults(null);
+      setShowBatchDrawer(false);
       notify("Benchmark Restored", "Reset ledger to 148 benchmark dataset", "info");
       setIsLoadingVendors(false);
     }, 400);
@@ -1481,10 +1516,17 @@ export default function VendorCompliancePortal() {
           isDarkMode={isDarkMode}
         />
 
-        {/* Batch Scanned Results Table */}
+        {/* Batch Scanned Results Summary Strip */}
         <BatchResultsTable
           results={batchResults || []}
-          onDismiss={() => setBatchResults(null)}
+          onDismiss={() => {
+            setShowBatchDrawer(false);
+            setBatchResults(null);
+          }}
+          onOpenDrawer={(nextFilter) => {
+            setBatchDrawerFilter(nextFilter);
+            setShowBatchDrawer(true);
+          }}
           isDarkMode={isDarkMode}
         />
 
@@ -1707,6 +1749,31 @@ export default function VendorCompliancePortal() {
         onInspectVendor={(vendorId) => {
           setSelectedDrawerVendorId(vendorId);
           setShowNotificationDrawer(false);
+        }}
+        isDarkMode={isDarkMode}
+      />
+
+      <BatchResultsDrawer
+        isOpen={showBatchDrawer && Boolean(batchResults && batchResults.length > 0)}
+        onClose={() => setShowBatchDrawer(false)}
+        results={batchResults || []}
+        initialFilter={batchDrawerFilter}
+        vendors={vendors}
+        onDismissAll={() => {
+          setShowBatchDrawer(false);
+          setBatchResults(null);
+        }}
+        onOpenVendor={(vendorId) => {
+          setShowBatchDrawer(false);
+          setSelectedDrawerVendorId(vendorId);
+        }}
+        onReupload={() => {
+          setShowBatchDrawer(false);
+          setShowIngestModal(true);
+        }}
+        onOpenNotice={(vendor, docType) => {
+          setShowBatchDrawer(false);
+          openNoticeModal(vendor, docType);
         }}
         isDarkMode={isDarkMode}
       />

@@ -1,153 +1,109 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { FileText } from "lucide-react";
+import { CheckCircle2, AlertTriangle, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BatchScannedResult } from "@/types/compliance";
+import type { BatchResultFilter } from "@/components/drawers/BatchResultsDrawer";
 
 export interface BatchResultsTableProps {
   results: BatchScannedResult[];
   onDismiss: () => void;
+  onOpenDrawer?: (filter: BatchResultFilter) => void;
   isDarkMode?: boolean;
 }
 
 export function BatchResultsTable({
   results,
   onDismiss,
-  isDarkMode = true,
+  onOpenDrawer,
 }: BatchResultsTableProps) {
-  const [cachedResults, setCachedResults] = useState<BatchScannedResult[]>(results);
-
-  if (results && results.length > 0 && cachedResults !== results) {
-    setCachedResults(results);
-  }
-
   const isVisible = Boolean(results && results.length > 0);
-  const displayResults = isVisible ? results : cachedResults;
+  const failedCount = results.filter((r) => r.status !== "VERIFIED").length;
+  const passedCount = results.length - failedCount;
+  const hasFailures = failedCount > 0;
 
   return (
-    <AnimatePresence
-      initial={false}
-      onExitComplete={() => {
-        if (!results || results.length === 0) setCachedResults([]);
-      }}
-    >
-      {isVisible && displayResults.length > 0 && (
+    <AnimatePresence initial={false}>
+      {isVisible && (
         <motion.div
-          key="batch-results-table"
+          key="batch-results-strip"
           initial={{ opacity: 0, height: 0, marginBottom: 0 }}
-          animate={{ opacity: 1, height: "auto", marginBottom: 24 }}
+          animate={{ opacity: 1, height: "auto", marginBottom: 16 }}
           exit={{ opacity: 0, height: 0, marginBottom: 0 }}
-          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
           className="overflow-hidden"
         >
-          <div className="glass-box p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3 pb-3 border-b border-zinc-800/40">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <h3 className="font-semibold text-xs sm:text-sm uppercase tracking-wider text-slate-800 dark:text-zinc-100">
-                  Batch Ingestion Audit Log ({displayResults.length} Files Processed)
-                </h3>
-              </div>
-              <button
-                onClick={onDismiss}
-                className="text-xs font-mono text-zinc-400 hover:text-white cursor-pointer"
-              >
-                Dismiss ×
-              </button>
+          <div
+            className={cn(
+              "glass-box px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5",
+              hasFailures
+                ? "border-rose-200 dark:border-rose-900/60"
+                : "border-emerald-200 dark:border-emerald-900/60"
+            )}
+          >
+            <div className="flex items-center flex-wrap gap-2 min-w-0">
+              {hasFailures ? (
+                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              )}
+
+              <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                Batch Scan Complete
+              </span>
+
+              <span className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
+                {results.length} {results.length === 1 ? "file" : "files"}
+              </span>
+
+              {failedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onOpenDrawer?.("failed")}
+                  className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 hover:bg-rose-200/80 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-900/70 dark:hover:bg-rose-900/60 transition-colors cursor-pointer"
+                >
+                  {failedCount} failed
+                </button>
+              )}
+
+              {passedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onOpenDrawer?.("passed")}
+                  className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 hover:bg-emerald-200/80 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-900/70 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
+                >
+                  {passedCount} passed
+                </button>
+              )}
             </div>
 
-            <div className="overflow-x-auto mt-3">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="text-zinc-500 font-mono border-b border-zinc-800/30 text-[11px]">
-                    <th className="py-2 px-3">File Name</th>
-                    <th className="py-2 px-3">Detected Entity</th>
-                    <th className="py-2 px-3 text-center">Doc Type</th>
-                    <th className="py-2 px-3">Underwriting Extraction Details</th>
-                    <th className="py-2 px-3 text-center">Status</th>
-                    <th className="py-2 px-3 text-right">Confidence</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-800/20">
-                  {displayResults.map((res, i) => {
-                    const isRejected = res.status === "REJECTED";
-                    const isVerified = res.status === "VERIFIED";
-
-                    return (
-                      <tr
-                        key={`res-${i}`}
-                        className={cn(
-                          "transition-colors",
-                          isRejected
-                            ? isDarkMode ? "bg-rose-950/15" : "bg-rose-50/40"
-                            : isDarkMode ? "hover:bg-white/[0.02]" : "hover:bg-black/[0.015]"
-                        )}
-                      >
-                        <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-300">
-                          <div className="flex items-center gap-1.5">
-                            <FileText
-                              className={cn(
-                                "w-3.5 h-3.5 shrink-0",
-                                isRejected ? "text-rose-500" : "text-zinc-400"
-                              )}
-                            />
-                            <span className="truncate max-w-[170px]" title={res.fileName}>
-                              {res.fileName}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-zinc-100">
-                          <div>{res.vendorName}</div>
-                          {isRejected && (
-                            <span className="block text-[10px] font-mono text-rose-500 font-bold uppercase">
-                              [{res.refusalCategory || "UNACCEPTABLE"}]
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
-                            {res.docType}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-slate-600 dark:text-zinc-300 max-w-[280px]">
-                          <div className="truncate" title={res.details}>
-                            {res.details}
-                          </div>
-                          {res.demandAction && (
-                            <div className="text-[10px] text-rose-400 truncate mt-0.5" title={res.demandAction}>
-                              Required: {res.demandAction}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <span
-                            className={cn(
-                              isVerified && "chip-ok",
-                              res.status === "EXPIRED" && "chip-warn",
-                              (isRejected || res.status === "INCOMPLETE") && "chip-danger"
-                            )}
-                          >
-                            {res.status}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-[11px]">
-                          <span
-                            className={
-                              (res.confidenceScore ?? 0) >= 85
-                                ? "text-emerald-500 font-semibold"
-                                : "text-rose-500 font-bold"
-                            }
-                          >
-                            {res.confidenceScore ?? 75}%
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="flex items-center justify-end gap-2 shrink-0">
+              {onOpenDrawer && (
+                <button
+                  type="button"
+                  onClick={() => onOpenDrawer(hasFailures ? "failed" : "all")}
+                  className={cn(
+                    "px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer",
+                    hasFailures
+                      ? "bg-rose-600 hover:bg-rose-700 text-white dark:bg-rose-500 dark:hover:bg-rose-400 dark:text-zinc-950"
+                      : "bg-slate-900 hover:bg-slate-800 text-white dark:bg-zinc-100 dark:hover:bg-white dark:text-zinc-950"
+                  )}
+                >
+                  <span>{hasFailures ? "Inspect failures" : "Inspect results"}</span>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onDismiss}
+                className="p-1.5 rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                aria-label="Dismiss batch scan summary"
+                title="Dismiss"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
         </motion.div>

@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { UploadCloud, FileText, X, Loader2, CheckCircle2, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useEscapeLayer } from "@/lib/escapeStack";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import {
   SUPPORTED_DOC_ACCEPT_ATTR,
@@ -78,7 +77,7 @@ export interface IngestDocumentModalProps {
   onClose: () => void;
   stagedDocs?: StagedDocument[];
   onStagedDocsChange?: React.Dispatch<React.SetStateAction<StagedDocument[]>>;
-  onUploadFiles?: (files: File[] | FileList) => Promise<void>;
+  onUploadFiles?: (files: File[] | FileList, signal?: AbortSignal) => Promise<void>;
   onTriggerPreset?: (scenario: "compliant_coi" | "expired_coi" | "invalid_ein" | "unverified_doc") => void;
   onApplyPreset?: (doc: SampleDoc) => void;
   onRunInBackground?: (doc: SampleDoc) => void;
@@ -114,6 +113,9 @@ export function IngestDocumentModal({
   const [dragState, setDragState] = useState<"idle" | "valid" | "invalid">("idle");
   const dragCounterRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const ingestTimeoutRef = useRef<number | null>(null);
+  const ingestRunIdRef = useRef(0);
 
   // Prevent background scrolling while modal is open
   useEffect(() => {
@@ -126,14 +128,36 @@ export function IngestDocumentModal({
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    return () => {
+      if (ingestTimeoutRef.current !== null) {
+        window.clearTimeout(ingestTimeoutRef.current);
+        ingestTimeoutRef.current = null;
+      }
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    };
+  }, []);
+
   const handleCloseModal = useCallback(() => {
     dragCounterRef.current = 0;
     setDragState("idle");
     onClose();
   }, [onClose]);
 
-  // Escape key close handler
-  useEscapeLayer(isOpen, handleCloseModal, 50);
+  // Cancel an active ingestion run and return the modal to an interactive state
+  const handleCancelIngest = useCallback(() => {
+    ingestRunIdRef.current += 1;
+    if (ingestTimeoutRef.current !== null) {
+      window.clearTimeout(ingestTimeoutRef.current);
+      ingestTimeoutRef.current = null;
+    }
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsIngesting(false);
+    dragCounterRef.current = 0;
+    setDragState("idle");
+  }, []);
 
   // Handle stage real uploaded files (ignores irrelevant / oversized files, deduplicates existing)
   const stageFiles = useCallback(
@@ -198,6 +222,7 @@ export function IngestDocumentModal({
     if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes("Files")) return;
     e.preventDefault();
     e.stopPropagation();
+    if (isIngesting) return;
     dragCounterRef.current += 1;
     setDragState(
       hasPotentiallySupportedDraggedFiles(e.dataTransfer) ? "valid" : "invalid"
@@ -208,6 +233,10 @@ export function IngestDocumentModal({
     if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes("Files")) return;
     e.preventDefault();
     e.stopPropagation();
+    if (isIngesting) {
+      e.dataTransfer.dropEffect = "none";
+      return;
+    }
     const valid = hasPotentiallySupportedDraggedFiles(e.dataTransfer);
     e.dataTransfer.dropEffect = valid ? "copy" : "none";
     const nextState = valid ? "valid" : "invalid";
@@ -220,6 +249,7 @@ export function IngestDocumentModal({
     if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes("Files")) return;
     e.preventDefault();
     e.stopPropagation();
+    if (isIngesting) return;
     dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
     const related = e.relatedTarget as Node | null;
     if (dragCounterRef.current === 0 || !related || !e.currentTarget.contains(related)) {
@@ -234,6 +264,7 @@ export function IngestDocumentModal({
     e.stopPropagation();
     dragCounterRef.current = 0;
     setDragState("idle");
+    if (isIngesting) return;
     const files = e.dataTransfer.files;
     if (files && files.length > 0) {
       stageFiles(files);
@@ -283,6 +314,12 @@ export function IngestDocumentModal({
 
   // Execute ingestion when the user clicks "Ingest Documents"
   const handleIngestClick = async () => {
+    if (isIngesting) return;
+    const runId = ++ingestRunIdRef.current;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    dragCounterRef.current = 0;
+    setDragState("idle");
     setIsIngesting(true);
 
     const realFiles = stagedDocs.filter((d) => d.file).map((d) => d.file!);
@@ -297,7 +334,10 @@ export function IngestDocumentModal({
         const sample = SAMPLE_DOCS.find((d) => d.scenarioKey === fallbackKey);
         if (sample) onApplyPreset(sample);
       }
-      setTimeout(() => {
+      ingestTimeoutRef.current = window.setTimeout(() => {
+        if (ingestRunIdRef.current !== runId || controller.signal.aborted) return;
+        ingestTimeoutRef.current = null;
+        abortControllerRef.current = null;
         setIsIngesting(false);
         handleCloseModal();
       }, 400);
@@ -307,10 +347,15 @@ export function IngestDocumentModal({
     // Process real files if any
     if (realFiles.length > 0 && onUploadFiles) {
       try {
-        await onUploadFiles(realFiles);
+        await onUploadFiles(realFiles, controller.signal);
       } catch {
         // Handled by upload callback
       }
+    }
+
+    // Bail out cleanly if cancelled while files were uploading
+    if (controller.signal.aborted || ingestRunIdRef.current !== runId) {
+      return;
     }
 
     // Process scenario presets if any
@@ -319,7 +364,10 @@ export function IngestDocumentModal({
       onTriggerPreset(scenarios[0]);
     }
 
-    setTimeout(() => {
+    ingestTimeoutRef.current = window.setTimeout(() => {
+      if (ingestRunIdRef.current !== runId || controller.signal.aborted) return;
+      ingestTimeoutRef.current = null;
+      abortControllerRef.current = null;
       setIsIngesting(false);
       handleCloseModal();
     }, 450);
@@ -328,7 +376,10 @@ export function IngestDocumentModal({
   return (
     <BottomSheet
       open={isOpen}
-      onClose={handleCloseModal}
+      onClose={() => {
+        if (!isIngesting) handleCloseModal();
+      }}
+      disableDrag={isIngesting}
       ariaLabel="Ingest Documents"
       zIndexClass="z-50"
       maxWidthClass="sm:max-w-[580px]"
@@ -359,6 +410,7 @@ export function IngestDocumentModal({
           ref={fileInputRef}
           accept={SUPPORTED_DOC_ACCEPT_ATTR}
           multiple
+          disabled={isIngesting}
           onChange={handleNativeSelect}
           className="hidden"
         />
@@ -385,21 +437,35 @@ export function IngestDocumentModal({
           </div>
           <button
             type="button"
-            onClick={handleCloseModal}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 p-1.5 rounded-lg transition-colors cursor-pointer shrink-0"
-            title="Close [Esc]"
+            disabled={isIngesting}
+            onClick={() => {
+              if (!isIngesting) handleCloseModal();
+            }}
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:text-slate-400 dark:disabled:hover:text-zinc-400 p-1.5 rounded-lg transition-colors cursor-pointer shrink-0"
+            title={isIngesting ? "Use Cancel below to stop ingestion" : "Close [Esc]"}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Scrollable Modal Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+        {/* Scrollable Modal Body + Blocking Overlay while Ingesting */}
+        <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          aria-busy={isIngesting}
+          className={cn(
+            "flex-1 p-4 sm:p-6 space-y-4",
+            isIngesting ? "overflow-hidden pointer-events-none select-none" : "overflow-y-auto"
+          )}
+        >
           {/* Dropzone Area */}
           <div
-            onClick={() => fileInputRef.current?.click()}
+            aria-disabled={isIngesting}
+            onClick={() => {
+              if (!isIngesting) fileInputRef.current?.click();
+            }}
             className={cn(
-              "border-2 border-dashed rounded-2xl py-5 sm:py-6 px-3 sm:px-4 text-center cursor-pointer transition-all",
+              "border-2 border-dashed rounded-2xl py-5 sm:py-6 px-3 sm:px-4 text-center transition-all",
+              isIngesting ? "cursor-not-allowed opacity-60" : "cursor-pointer",
               dragState === "valid"
                 ? "border-emerald-500 bg-emerald-50/70 dark:border-emerald-400 dark:bg-emerald-950/30 ring-2 ring-emerald-500/20 scale-[1.01]"
                 : dragState === "invalid"
@@ -455,8 +521,9 @@ export function IngestDocumentModal({
                     </span>
                     <button
                       type="button"
+                      disabled={isIngesting}
                       onClick={handleClearAllStaged}
-                      className="text-[10.5px] font-mono text-slate-400 hover:text-rose-500 transition-colors flex items-center gap-1 cursor-pointer"
+                      className="text-[10.5px] font-mono text-slate-400 hover:text-rose-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
                       <span>Clear queue</span>
@@ -526,8 +593,9 @@ export function IngestDocumentModal({
                               {/* Cross remove button */}
                               <button
                                 type="button"
+                                disabled={isIngesting}
                                 onClick={() => handleRemoveStagedDoc(doc.id)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-200/70 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                                 title="Remove document"
                               >
                                 <X className="w-3.5 h-3.5" />
@@ -553,9 +621,10 @@ export function IngestDocumentModal({
             {/* Card 1: Compliant COI */}
             <button
               type="button"
+              disabled={isIngesting}
               onClick={() => handleToggleScenario("compliant_coi")}
               className={cn(
-                "text-left p-3 rounded-xl border transition-all cursor-pointer relative",
+                "text-left p-3 rounded-xl border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed relative",
                 stagedDocs.some((d) => d.scenarioKey === "compliant_coi")
                   ? "ring-2 ring-emerald-500 border-emerald-400 bg-emerald-50/80 dark:bg-emerald-950/40"
                   : "border-emerald-300 bg-emerald-50/50 hover:bg-emerald-50/80 dark:bg-emerald-950/20 dark:border-emerald-800/60 dark:hover:bg-emerald-950/40"
@@ -577,9 +646,10 @@ export function IngestDocumentModal({
             {/* Card 2: Lapsed COI */}
             <button
               type="button"
+              disabled={isIngesting}
               onClick={() => handleToggleScenario("expired_coi")}
               className={cn(
-                "text-left p-3 rounded-xl border transition-all cursor-pointer relative",
+                "text-left p-3 rounded-xl border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed relative",
                 stagedDocs.some((d) => d.scenarioKey === "expired_coi")
                   ? "ring-2 ring-red-500 border-red-400 bg-red-50/80 dark:bg-red-950/40"
                   : "border-red-200 bg-red-50/50 hover:bg-red-50/80 dark:bg-red-950/20 dark:border-red-800/60 dark:hover:bg-red-950/40"
@@ -601,9 +671,10 @@ export function IngestDocumentModal({
             {/* Card 3: Form W-9 TIN Mismatch */}
             <button
               type="button"
+              disabled={isIngesting}
               onClick={() => handleToggleScenario("invalid_ein")}
               className={cn(
-                "text-left p-3 rounded-xl border transition-all cursor-pointer relative",
+                "text-left p-3 rounded-xl border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed relative",
                 stagedDocs.some((d) => d.scenarioKey === "invalid_ein")
                   ? "ring-2 ring-amber-500 border-amber-400 bg-amber-50/80 dark:bg-amber-950/40"
                   : "border-amber-200 bg-amber-50/50 hover:bg-amber-50/80 dark:bg-amber-950/20 dark:border-amber-800/60 dark:hover:bg-amber-950/40"
@@ -625,9 +696,10 @@ export function IngestDocumentModal({
             {/* Card 4: Unverified Word/Docx */}
             <button
               type="button"
+              disabled={isIngesting}
               onClick={() => handleToggleScenario("unverified_doc")}
               className={cn(
-                "text-left p-3 rounded-xl border transition-all cursor-pointer relative",
+                "text-left p-3 rounded-xl border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed relative",
                 stagedDocs.some((d) => d.scenarioKey === "unverified_doc")
                   ? "ring-2 ring-slate-500 border-slate-400 bg-slate-100 dark:bg-zinc-800"
                   : "border-slate-200 bg-slate-50/60 hover:bg-slate-100/70 dark:bg-zinc-900/60 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
@@ -648,10 +720,60 @@ export function IngestDocumentModal({
           </div>
         </div>
 
+        {/* Translucent blocking overlay covering the entire middle body while ingesting */}
+        <AnimatePresence>
+          {isIngesting && (
+            <motion.div
+              key="ingesting-lock-overlay"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16, ease: "easeOut" }}
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              className={cn(
+                "absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center backdrop-blur-[2px] select-none cursor-wait",
+                isDarkMode ? "bg-[#0e0e12]/70" : "bg-white/75"
+              )}
+            >
+              <div
+                className={cn(
+                  "rounded-2xl border px-5 py-4 flex flex-col items-center gap-2.5 max-w-xs shadow-lg",
+                  isDarkMode
+                    ? "bg-zinc-900/95 border-zinc-800 text-zinc-100"
+                    : "bg-white/95 border-slate-200 text-slate-900"
+                )}
+              >
+                <div
+                  className={cn(
+                    "w-9 h-9 rounded-full border flex items-center justify-center",
+                    isDarkMode
+                      ? "bg-zinc-800 border-zinc-700 text-zinc-100"
+                      : "bg-slate-100 border-slate-200 text-slate-800"
+                  )}
+                >
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs sm:text-sm font-semibold">
+                    {stagedDocs.length > 1
+                      ? `Ingesting ${stagedDocs.length} documents...`
+                      : "Ingesting document..."}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-relaxed">
+                    Extracting and verifying compliance fields. Use Cancel below to stop.
+                  </p>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        </div>
+
         {/* Modal Footer (Pinned Bottom Bar) */}
         <div
           className={cn(
-            "shrink-0 px-4 sm:px-6 py-4 border-t flex items-center justify-between gap-3 transition-colors",
+            "relative z-30 shrink-0 px-4 sm:px-6 py-4 border-t flex items-center justify-between gap-3 transition-colors",
             isDarkMode
               ? "bg-white/[0.02] border-zinc-800/80"
               : "bg-slate-50/60 border-slate-200"
@@ -659,7 +781,7 @@ export function IngestDocumentModal({
         >
           <button
             type="button"
-            onClick={handleCloseModal}
+            onClick={isIngesting ? handleCancelIngest : handleCloseModal}
             className="pill-btn pill-btn-glass text-xs shrink-0"
           >
             Cancel
